@@ -10,8 +10,8 @@ import java.io.FileNotFoundException
 
 /**
  * 共有用の一時ファイル（cacheDir/share/）だけを公開する最小のプロバイダ。
- * androidx の FileProvider を使わずに済ませるため自前で実装している
- * （このアプリは外部ライブラリなしでビルドする）。
+ * androidx の FileProvider に依存せず自前で実装している
+ * （広告依存で androidx は入っているが、共有経路はこのまま維持する）。
  * URI 形式: content://<package>.fileprovider/share/<ファイル名>
  */
 class ShareFileProvider : ContentProvider() {

@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.0";
-  var APP_VERSION_CODE = 1;
+  var APP_VERSION = "1.1";
+  var APP_VERSION_CODE = 2;
   var LS_PLAYS = "kantan-sakusen-plays-v1";
   var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var MAX_RECORD_MS = 60000;
@@ -343,7 +343,20 @@
   });
 
   // ---- タブ ----
+  /* バナー広告は「作戦一覧」と「設定」の下だけに出し、ボード画面では隠す
+     （ネイティブ側 AndroidAd へ通知）。ブラウザ確認時などブリッジが
+     無い環境では何もしない。 */
+  var AD_TABS = ["list", "settings"];
+  var curTab = "board";
+  function updateBannerVisibility(){
+    if(window.AndroidAd){
+      try { window.AndroidAd.setBannerVisible(AD_TABS.indexOf(curTab) >= 0); }
+      catch(e){ /* 広告の失敗で本体を止めない */ }
+    }
+  }
   function switchTab(name){
+    curTab = name;
+    updateBannerVisibility();
     document.querySelectorAll("#tabs button").forEach(function(b){
       b.className = b.getAttribute("data-tab") === name ? "active" : "";
     });
@@ -375,11 +388,12 @@
   $("versionLine").textContent = "かんたん作戦ボード バージョン " + APP_VERSION;
   if(!localStorage.getItem(LS_GUIDE)) $("guide").hidden = false;
 
-  resize(); refreshButtons(); renderList();
+  resize(); refreshButtons(); renderList(); updateBannerVisibility();
   // テスト用フック（レンダーテストから状態を確認する）
   window.__sakusen = {
     version: APP_VERSION, versionCode: APP_VERSION_CODE,
     state: function(){ return {mode:mode, court:court, frames:frames.length,
-      pieces:pieces.length}; }
+      pieces:pieces.length, tab:curTab,
+      banner: AD_TABS.indexOf(curTab) >= 0}; }
   };
 })();

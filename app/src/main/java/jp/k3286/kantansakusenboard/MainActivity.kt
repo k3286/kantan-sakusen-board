@@ -11,6 +11,7 @@ import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
@@ -24,11 +25,13 @@ import java.io.File
  * 動画書き出し（VideoBridge：MediaCodec で MP4 化して共有シートを開く）、
  * 外部リンク（LinkBridge）。
  * 作戦データは WebView の localStorage に保存されます。
- * 広告は初版では入れていません。
+ * バナー広告（AdMob）は「作戦一覧」と「設定」の下部にだけ出し、
+ * ボード画面には出しません（表示可否は JS 側が通知）。
  */
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private var bannerAd: BannerAd? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,7 +88,32 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(VideoBridge(this, webView), "AndroidVideo")
         webView.addJavascriptInterface(LinkBridge(this), "AndroidLink")
+        // バナー広告（表示切り替えは JS の AndroidAd ブリッジ経由）
+        val ad = BannerAd(this, findViewById<FrameLayout>(R.id.adContainer), BANNER_UNIT_ID)
+        bannerAd = ad
+        webView.addJavascriptInterface(ad.bridge(), "AndroidAd")
         webView.loadUrl("file:///android_asset/app/index.html")
+    }
+
+    override fun onPause() {
+        bannerAd?.pause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bannerAd?.resume()
+    }
+
+    override fun onDestroy() {
+        bannerAd?.destroy()
+        bannerAd = null
+        super.onDestroy()
+    }
+
+    companion object {
+        // AdMob バナー広告ユニット
+        private const val BANNER_UNIT_ID = "ca-app-pub-9693378212132122/5032158066"
     }
 
     @Deprecated("Deprecated in Java")
