@@ -4,7 +4,7 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.1（versionCode 2）
+- 現在のバージョン: 1.2（versionCode 3）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JARを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）

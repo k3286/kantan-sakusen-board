@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.1";
-  var APP_VERSION_CODE = 2;
+  var APP_VERSION = "1.2";
+  var APP_VERSION_CODE = 3;
   var LS_PLAYS = "kantan-sakusen-plays-v1";
   var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var MAX_RECORD_MS = 60000;
