@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.2";
-  var APP_VERSION_CODE = 3;
+  var APP_VERSION = "1.3";
+  var APP_VERSION_CODE = 4;
   var LS_PLAYS = "kantan-sakusen-plays-v1";
   var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var MAX_RECORD_MS = 60000;
@@ -380,13 +380,75 @@
   $("btnHelp").addEventListener("click", function(){
     var box = $("helpBox"); box.hidden = !box.hidden;
   });
-  $("linkFeedback").addEventListener("click", function(){
-    var url = "https://k3286.github.io/";
+  function openExternal(url){
     if(window.AndroidLink && window.AndroidLink.open) window.AndroidLink.open(url);
     else window.open(url, "_blank");
+  }
+  $("linkFeedback").addEventListener("click", function(){
+    openExternal("https://k3286.github.io/");
   });
   $("versionLine").textContent = "かんたん作戦ボード バージョン " + APP_VERSION;
   if(!localStorage.getItem(LS_GUIDE)) $("guide").hidden = false;
+
+  // ---- 更新のお知らせ ----
+  /* 公開中のバージョン情報ファイル（GitHub Pages の docs/version.json）を取得し、
+     自分より新しい版があればバナーを出す。取得はこの確認だけに使い、
+     個人情報は送らない。取得できないとき（オフライン等）は静かに何もしない。
+     version.json は Play で公開されてから上げる運用（先に上げない）。 */
+  var UPDATE_INFO_URL = "https://k3286.github.io/kantan-sakusen-board/version.json";
+  var UPDATE_DISMISS_KEY = "kantan-sakusen-board-update-dismissed";
+
+  function checkForUpdate(){
+    if(!window.fetch) return Promise.resolve();
+    return fetch(UPDATE_INFO_URL + "?t=" + Date.now(), {cache:"no-store"})
+      .then(function(r){ return r.json(); })
+      .then(function(info){
+        if(!info || typeof info.versionCode !== "number") return;
+        if(info.versionCode <= APP_VERSION_CODE) return;
+        var dismissed = 0;
+        try { dismissed = parseInt(localStorage.getItem(UPDATE_DISMISS_KEY) || "0", 10) || 0; }
+        catch(e){ /* ignore */ }
+        if(dismissed >= info.versionCode) return;
+        showUpdateBanner(info);
+      })
+      .catch(function(){ /* 取得できないときは何もしない（通常どおり始まる） */ });
+  }
+
+  function showUpdateBanner(info){
+    if(document.getElementById("updateBanner")) return;
+    var bar = document.createElement("div");
+    bar.id = "updateBanner";
+    bar.className = "update-banner";
+    var msg = document.createElement("span");
+    msg.className = "update-banner-msg";
+    msg.textContent = "新しいバージョン " + (info.versionName || "") + " があります。更新しますか？";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "update-banner-btn";
+    btn.textContent = "Playで更新";
+    btn.addEventListener("click", function(){
+      if(window.AndroidUpdate && window.AndroidUpdate.openStorePage)
+        window.AndroidUpdate.openStorePage();
+      else openExternal("https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard");
+    });
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "update-banner-close";
+    close.setAttribute("aria-label", "閉じる");
+    close.textContent = "×";
+    close.addEventListener("click", function(){
+      try { localStorage.setItem(UPDATE_DISMISS_KEY, String(info.versionCode)); }
+      catch(e){ /* ignore */ }
+      bar.remove();
+    });
+    bar.appendChild(msg);
+    bar.appendChild(btn);
+    bar.appendChild(close);
+    if(document.body) document.body.insertBefore(bar, document.body.firstChild);
+  }
+  window.__update = {checkForUpdate:checkForUpdate, showUpdateBanner:showUpdateBanner,
+    UPDATE_INFO_URL:UPDATE_INFO_URL, UPDATE_DISMISS_KEY:UPDATE_DISMISS_KEY};
+  window.addEventListener("load", function(){ setTimeout(checkForUpdate, 1500); });
 
   resize(); refreshButtons(); renderList(); updateBannerVisibility();
   // テスト用フック（レンダーテストから状態を確認する）

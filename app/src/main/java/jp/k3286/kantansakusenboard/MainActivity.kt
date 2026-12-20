@@ -23,7 +23,9 @@ import java.io.File
  * ボード本体は assets/app/ 以下の HTML/CSS/JS で実装し、
  * WebView ではできないことだけをブリッジで Android 側へ委ねます：
  * 動画書き出し（VideoBridge：MediaCodec で MP4 化して共有シートを開く）、
- * 外部リンク（LinkBridge）。
+ * 外部リンク（LinkBridge）、更新案内（UpdateBridge：Playページを開く）。
+ * 更新確認は JS 側が GitHub Pages の version.json を取得して行います
+ * （他アプリと同じ方式）。
  * 作戦データは WebView の localStorage に保存されます。
  * バナー広告（AdMob）は「作戦一覧」と「設定」の下部にだけ出し、
  * ボード画面には出しません（表示可否は JS 側が通知）。
@@ -88,6 +90,7 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(VideoBridge(this, webView), "AndroidVideo")
         webView.addJavascriptInterface(LinkBridge(this), "AndroidLink")
+        webView.addJavascriptInterface(UpdateBridge(this), "AndroidUpdate")
         // バナー広告（表示切り替えは JS の AndroidAd ブリッジ経由）
         val ad = BannerAd(this, findViewById<FrameLayout>(R.id.adContainer), BANNER_UNIT_ID)
         bannerAd = ad
@@ -189,13 +192,31 @@ class MainActivity : Activity() {
     class LinkBridge(private val activity: MainActivity) {
         @JavascriptInterface
         fun open(url: String) {
-            activity.runOnUiThread {
-                try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        activity, "リンクを開けませんでした", Toast.LENGTH_SHORT
-                    ).show()
+            activity.openExternal(url, showError = true)
+        }
+    }
+
+    /**
+     * JavaScript 側の window.AndroidUpdate.openStorePage() から呼ばれ、
+     * 更新のお知らせバナーの「Playで更新」で Play ストアのページを開くブリッジ。
+     */
+    class UpdateBridge(private val activity: MainActivity) {
+        @JavascriptInterface
+        fun openStorePage() {
+            activity.openExternal(
+                "https://play.google.com/store/apps/details?id=" + activity.packageName,
+                showError = false
+            )
+        }
+    }
+
+    private fun openExternal(url: String, showError: Boolean) {
+        runOnUiThread {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: Exception) {
+                if (showError) {
+                    Toast.makeText(this, "リンクを開けませんでした", Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -19,8 +19,8 @@ BUNDLETOOL="$HOME/tools/dl/bundletool-all-1.17.2.jar"
 PROJ="$HOME/workspace/tactics-board-android"
 SRC="$PROJ/app/src/main"
 WORK="$PROJ/build-work"
-VERSION_CODE=3
-VERSION_NAME="1.2"
+VERSION_CODE=4
+VERSION_NAME="1.3"
 OUT_APK="$PROJ/kantan-sakusen-board-v${VERSION_CODE}.apk"
 OUT_AAB="$PROJ/kantan-sakusen-board-v${VERSION_CODE}.aab"
 KT_SOURCES=(
@@ -169,7 +169,7 @@ unzip -lv "$OUT_APK" | grep -E "resources.arsc|classes.*dex"
 "$BT/zipalign" -c -v 4 "$OUT_APK" > "$WORK/zipalign.txt"; tail -n 2 "$WORK/zipalign.txt"
 "$BT/apksigner" verify --verbose "$OUT_APK" > "$WORK/apksigner.txt"; head -n 5 "$WORK/apksigner.txt"
 # 広告ブリッジと広告ユニットIDが dex に入っているか（APP_DEV_CHECKS 教訓）
-for s in AndroidAd setBannerVisible ca-app-pub-9693378212132122/5032158066; do
+for s in AndroidAd setBannerVisible ca-app-pub-9693378212132122/5032158066 AndroidUpdate openStorePage; do
   if grep -a -q "$s" "$WORK"/dex/classes*.dex; then
     echo "dex contains: $s"
   else

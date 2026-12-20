@@ -1,5 +1,10 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { margin:0; font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; background:#1a1c53; color:#fff; }
+/* 更新のお知らせバナー（他アプリ共通） */
+.update-banner { display:flex; align-items:center; gap:10px; background:#1e88e5; color:#fff; padding:8px 12px; font-size:14px; }
+.update-banner-msg { flex:1; }
+.update-banner-btn { background:#f60; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:14px; cursor:pointer; white-space:nowrap; min-height:36px; }
+.update-banner-close { background:transparent; color:#fff; border:none; font-size:18px; line-height:1; cursor:pointer; padding:4px 6px; min-height:36px; }
 header { padding:12px 16px 4px; }
 h1 { font-size:20px; margin:0; }
 h2 { font-size:17px; margin:8px 0 12px; }

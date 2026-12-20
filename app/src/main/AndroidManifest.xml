@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="jp.k3286.kantansakusenboard">
 
-    <!-- バナー広告（Google AdMob）のために使います -->
+    <!-- バナー広告（Google AdMob）と更新のお知らせ確認（version.json取得）のために使います -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
 
