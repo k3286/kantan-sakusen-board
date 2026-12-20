@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>かんたん作戦ボード</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🏀 かんたん作戦ボード</h1>
+  <div class="sub">選手を指で動かして、動きを記録</div>
+</header>
+<nav id="tabs">
+  <button data-tab="board" class="active">ボード</button>
+  <button data-tab="list">作戦一覧</button>
+  <button data-tab="settings">設定</button>
+</nav>
+
+<section id="tab-board" class="tab active">
+  <div class="court-switch" role="group" aria-label="コートの切り替え">
+    <button id="btnHalf" class="active">ハーフコート</button>
+    <button id="btnFull">フルコート</button>
+  </div>
+  <div id="status" aria-live="polite"></div>
+  <div id="wrap"><canvas id="court"></canvas></div>
+  <div class="buttons">
+    <button id="btnRec">⏺ 記録</button>
+    <button id="btnPlay" disabled>▶ 再生</button>
+    <button id="btnVideo" class="primary" disabled>動画で送る</button>
+    <button id="btnReset">最初に戻す</button>
+  </div>
+  <div class="save-row">
+    <input id="playName" type="text" maxlength="40" placeholder="作戦の名前（例：速攻）">
+    <button id="btnSave" disabled>作戦を保存</button>
+  </div>
+  <p class="hint">使い方：①「記録」を押す　②選手やボールを指で動かす　③もう一度押して記録を止める　④「再生」で確認、「動画で送る」でMP4動画にしてLINEなどへ送れます。</p>
+</section>
+
+<section id="tab-list" class="tab">
+  <h2>作戦一覧</h2>
+  <div id="playList"></div>
+  <p class="hint" id="listEmpty">まだ保存した作戦はありません。ボードで記録して「作戦を保存」を押してください。</p>
+</section>
+
+<section id="tab-settings" class="tab">
+  <h2>設定</h2>
+  <button type="button" class="info-row" id="btnGuide">初回案内をもう一度見る<span class="info-chev">›</span></button>
+  <button type="button" class="info-row" id="btnHelp">使い方<span class="info-chev">›</span></button>
+  <div id="helpBox" hidden>
+    <p>①「記録」を押して、選手やボールを指で動かします。</p>
+    <p>②もう一度押して記録を止め、「再生」で動きを確認します。</p>
+    <p>③「動画で送る」を押すとMP4動画になり、LINEなどへ送れます。</p>
+    <p>④名前を付けて「作戦を保存」すると、作戦一覧からいつでも開けます。</p>
+    <p>分からない場合は、設定の「フィードバックを送る」からどうぞ。</p>
+  </div>
+  <button type="button" class="info-row" id="linkFeedback">フィードバックを送る<span class="info-chev">›</span></button>
+  <p class="note">リンクはブラウザで開きます。感想・不具合・ご要望は「フィードバックを送る」からどうぞ。</p>
+  <p class="note" id="versionLine"></p>
+</section>
+
+<div id="guide" hidden>
+  <div class="guide-card">
+    <h2>はじめに</h2>
+    <p>選手を指で動かして、作戦の動きを記録できるボードです。</p>
+    <ol>
+      <li>「記録」を押す</li>
+      <li>選手やボールを指で動かす</li>
+      <li>もう一度押して記録を止める</li>
+      <li>「再生」で確認する</li>
+      <li>「動画で送る」でMP4動画にして送る</li>
+    </ol>
+    <button id="btnGuideClose" class="primary">はじめる</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

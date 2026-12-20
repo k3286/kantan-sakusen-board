@@ -1,0 +1,175 @@
+package jp.k3286.kantansakusenboard
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * かんたん作戦ボード
+ *
+ * 単一 Activity + WebView の構成です（既存3アプリと同じ方式）。
+ * ボード本体は assets/app/ 以下の HTML/CSS/JS で実装し、
+ * WebView ではできないことだけをブリッジで Android 側へ委ねます：
+ * 動画書き出し（VideoBridge：MediaCodec で MP4 化して共有シートを開く）、
+ * 外部リンク（LinkBridge）。
+ * 作戦データは WebView の localStorage に保存されます。
+ * 広告は初版では入れていません。
+ */
+class MainActivity : Activity() {
+
+    private lateinit var webView: WebView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        webView = findViewById(R.id.webView)
+        // targetSdk 35 以降のエッジツーエッジ対策：システムバーと
+        // キーボード（IME）のインセットをルートビューのパディングにする。
+        val rootView = webView.parent as? View
+        if (rootView != null) {
+            rootView.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars()
+                )
+                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+                insets
+            }
+            rootView.requestApplyInsets()
+        }
+        webView.webViewClient = WebViewClient()
+        // JavaScript の confirm()/alert() を Android のダイアログで表示する。
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsConfirm(
+                view: WebView?, url: String?, message: String?, result: JsResult?
+            ): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage(message)
+                    .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                    .setNegativeButton("キャンセル") { _, _ -> result?.cancel() }
+                    .setOnCancelListener { result?.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsAlert(
+                view: WebView?, url: String?, message: String?, result: JsResult?
+            ): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage(message)
+                    .setPositiveButton("OK") { _, _ -> result?.confirm() }
+                    .setOnCancelListener { result?.confirm() }
+                    .show()
+                return true
+            }
+        }
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true // localStorage による作戦の保存
+            builtInZoomControls = true
+            displayZoomControls = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+        }
+        webView.addJavascriptInterface(VideoBridge(this, webView), "AndroidVideo")
+        webView.addJavascriptInterface(LinkBridge(this), "AndroidLink")
+        webView.loadUrl("file:///android_asset/app/index.html")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+    }
+
+    /**
+     * JavaScript 側の window.AndroidVideo.exportVideo(json, name) から呼ばれ、
+     * 記録した動き（フレーム列）を MP4 動画に書き出して共有シートを開くブリッジ。
+     * 結果は window.onVideoResult(ok, message) で JS へ返す。
+     */
+    class VideoBridge(
+        private val activity: MainActivity,
+        private val webView: WebView
+    ) {
+        @JavascriptInterface
+        fun exportVideo(json: String, name: String) {
+            Thread {
+                var error: String? = null
+                var outFile: File? = null
+                try {
+                    val dir = File(activity.cacheDir, "share")
+                    if (!dir.exists()) dir.mkdirs()
+                    val safeName = name.replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                        .ifBlank { "作戦" }
+                    outFile = File(dir, "$safeName.mp4")
+                    VideoExporter.export(json, outFile)
+                } catch (e: Exception) {
+                    error = e.message ?: "不明なエラー"
+                }
+                val file = outFile
+                activity.runOnUiThread {
+                    if (error == null && file != null && file.length() > 0) {
+                        notifyResult(true, "")
+                        shareVideo(file)
+                    } else {
+                        notifyResult(false, error ?: "動画ファイルが空でした")
+                    }
+                }
+            }.start()
+        }
+
+        private fun shareVideo(file: File) {
+            try {
+                val uri = Uri.parse(
+                    "content://${activity.packageName}.fileprovider/share/${file.name}"
+                )
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(intent, "動画で送る"))
+            } catch (e: Exception) {
+                Toast.makeText(
+                    activity, "共有できるアプリが見つかりませんでした", Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        private fun notifyResult(ok: Boolean, message: String) {
+            val js = "window.onVideoResult && window.onVideoResult(" +
+                ok + "," + JSONObject.quote(message) + ")"
+            webView.evaluateJavascript(js, null)
+        }
+    }
+
+    /**
+     * JavaScript 側の window.AndroidLink.open(url) から呼ばれ、
+     * 外部リンクを標準のアプリ/ブラウザで開くブリッジ。
+     */
+    class LinkBridge(private val activity: MainActivity) {
+        @JavascriptInterface
+        fun open(url: String) {
+            activity.runOnUiThread {
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        activity, "リンクを開けませんでした", Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+}
