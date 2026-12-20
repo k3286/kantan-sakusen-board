@@ -27,8 +27,9 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v1.apk` ができます（デバッグ署名）。
-APKの配布はPlayトラック経由が原則で、ファイルサーバーへは上げません。
+`kantan-sakusen-board-v1.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v1.aab`（upload鍵署名）ができます。
+配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
 
