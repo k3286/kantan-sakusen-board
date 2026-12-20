@@ -1,7 +1,10 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.3";
-  var APP_VERSION_CODE = 4;
+  var APP_VERSION = "1.4";
+  var APP_VERSION_CODE = 5;
+  // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
+  var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
+  var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
   var LS_PLAYS = "kantan-sakusen-plays-v1";
   var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var MAX_RECORD_MS = 60000;
@@ -385,7 +388,7 @@
     else window.open(url, "_blank");
   }
   $("linkFeedback").addEventListener("click", function(){
-    openExternal("https://k3286.github.io/");
+    openExternal(FEEDBACK_URL);
   });
   $("versionLine").textContent = "かんたん作戦ボード バージョン " + APP_VERSION;
   if(!localStorage.getItem(LS_GUIDE)) $("guide").hidden = false;
@@ -429,7 +432,7 @@
     btn.addEventListener("click", function(){
       if(window.AndroidUpdate && window.AndroidUpdate.openStorePage)
         window.AndroidUpdate.openStorePage();
-      else openExternal("https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard");
+      else openExternal(PLAY_STORE_URL);
     });
     var close = document.createElement("button");
     close.type = "button";
@@ -453,7 +456,7 @@
   resize(); refreshButtons(); renderList(); updateBannerVisibility();
   // テスト用フック（レンダーテストから状態を確認する）
   window.__sakusen = {
-    version: APP_VERSION, versionCode: APP_VERSION_CODE,
+    version: APP_VERSION, versionCode: APP_VERSION_CODE, feedbackUrl: FEEDBACK_URL,
     state: function(){ return {mode:mode, court:court, frames:frames.length,
       pieces:pieces.length, tab:curTab,
       banner: AD_TABS.indexOf(curTab) >= 0}; }

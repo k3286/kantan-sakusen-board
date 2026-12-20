@@ -4,7 +4,7 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.3（versionCode 4）
+- 現在のバージョン: 1.4（versionCode 5）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JARを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）
@@ -17,7 +17,7 @@
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
-- 初回案内、使い方、フィードバック
+- 初回案内、使い方、フィードバック（設定の「フィードバックを送る」から、他アプリと共通のフィードバックフォームを開きます）
 - 起動時の更新お知らせ（新しい版があるときだけ画面上部に表示）
 
 ## ビルド
@@ -28,8 +28,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v4.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v4.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v5.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v5.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -38,6 +38,7 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 cd ~/workspace/.render-tools && node tactics-board/test_tactics_board.mjs
 node tactics-board/test_tactics_ads.mjs  # 広告配置テスト
 node tactics-board/test_tactics_update.mjs  # 更新お知らせテスト
+node tactics-board/test_tactics_feedback.mjs  # フィードバックリンク先テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -51,7 +52,8 @@ node tactics-board/test_tactics_update.mjs  # 更新お知らせテスト
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  例：v1.3（versionCode 4）を内部テスト／本番に公開したら、
-  `{"versionCode":4,"versionName":"1.3"}` に書き換えてpushします。
+  例：v1.4（versionCode 5）を内部テスト／本番に公開したら、
+  `{"versionCode":5,"versionName":"1.4"}` に書き換えてpushします。
+  （いまの `docs/version.json` は内部テスト公開中の v1.4 / versionCode 5 です）
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
