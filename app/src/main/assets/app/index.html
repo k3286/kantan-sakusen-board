@@ -102,12 +102,18 @@
   <div class="modal-card wide">
     <h2>メンバーを手入力</h2>
     <p class="modal-note">味方（青）と相手（赤）の名前・背番号をまとめて入れられます。空欄でも大丈夫です。</p>
-    <h3 class="member-head"><span class="team-dot blue"></span>味方（青）</h3>
-    <div id="memberBlue"></div>
-    <h3 class="member-head"><span class="team-dot red"></span>相手（赤）</h3>
-    <div id="memberRed"></div>
+    <section class="member-section blue">
+      <h3 class="member-head"><span class="team-dot blue"></span>味方（青）</h3>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span></div>
+      <div id="memberBlue"></div>
+    </section>
+    <section class="member-section red">
+      <h3 class="member-head"><span class="team-dot red"></span>相手（赤）</h3>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span></div>
+      <div id="memberRed"></div>
+    </section>
     <div class="modal-btns">
-      <button id="memberClear" type="button">全部消す</button>
+      <button id="memberClear" type="button" class="danger">全部消す</button>
       <button id="memberCancel" type="button">キャンセル</button>
       <button id="memberSave" type="button" class="primary">保存する</button>
     </div>

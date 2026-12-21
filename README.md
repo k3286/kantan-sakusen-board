@@ -4,7 +4,7 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.6（versionCode 7）
+- 現在のバージョン: 1.7（versionCode 8）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）
@@ -25,6 +25,8 @@
   読み取り、確認画面で直してから味方（青）／相手（赤）へ登録
   （スコアシートアプリと同じ仕様。読み取れた分だけ取り込み、
   読めなかった行は参考表示）
+- 画面全体の見た目を統一（色・余白・ボタンの高さ・タブ／切替の形を
+  共通デザインにそろえ、メンバー手入力はチームごとのカード＋列見出しで整列）
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
@@ -39,8 +41,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v7.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v7.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v8.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v8.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -52,6 +54,7 @@ node tactics-board/test_tactics_update.mjs  # 更新お知らせテスト
 node tactics-board/test_tactics_feedback.mjs  # フィードバックリンク先テスト
 node tactics-board/test_tactics_court_roster.mjs  # 縦向き・選手名・OCR取り込みテスト
 node tactics-board/test_tactics_member_input.mjs  # メンバー手入力テスト
+node tactics-board/test_tactics_ui.mjs  # UI統一（整列・余白・ボタン）テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -65,7 +68,7 @@ node tactics-board/test_tactics_member_input.mjs  # メンバー手入力テス�
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  v1.6（versionCode 7）の内部テスト公開後、`{"versionCode":7,"versionName":"1.6"}`
-  に上げ済みです。次版も公開後に同じ手順で上げます。
+  v1.7（versionCode 8）の内部テスト公開後（2026-12-21）、
+  `{"versionCode":8,"versionName":"1.7"}` に上げ済みです。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
