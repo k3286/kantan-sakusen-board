@@ -4,7 +4,7 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.7（versionCode 8）
+- 現在のバージョン: 1.10（versionCode 11）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）
@@ -15,7 +15,11 @@
 - ハーフコート（縦向き・上がゴール）／フルコート切替。コートは実寸比
   （FIBA 28m×15m）で、木目・白線・ゴールは小さい円と線の記号・
   破線のフリースローアークなど、アイコンと同じ描き方
-- 味方5人・相手5人・ボールをドラッグ移動
+- 味方5人（青）・相手5人（赤）・ボールをドラッグ移動。選手は丸ではなく、
+  角を丸くしたタンクトップ型ユニフォームの形で、背番号は中央、名前は下に表示
+  （ボード・保存した作戦・動画すべて同じ見た目）。設定の「選手名を表示する」
+  で名前ラベルだけを出す／隠す切替ができ（既定は表示、端末内に保存）、
+  ボード・再生・動画に反映されます（背番号と名前データはそのまま残ります）
 - 「メンバーを手入力」で味方（青）5人・相手（赤）5人の名前・背番号を
   一覧でまとめて入力・編集（空欄可、「全部消す」あり）
 - 選手をタップして名前・背番号を編集し、コート上に表示
@@ -30,7 +34,7 @@
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
-- 初回案内、使い方、フィードバック（設定の「フィードバックを送る」から、他アプリと共通のフィードバックフォームを開きます）
+- 初回案内（画面を実際に触りながら、選手を動かす→記録→再生→動画で送るまでを順にガイド。スキップ可、設定から再表示可）、使い方、フィードバック（設定の「フィードバックを送る」から、他アプリと共通のフィードバックフォームを開きます）
 - 起動時の更新お知らせ（新しい版があるときだけ画面上部に表示）
 
 ## ビルド
@@ -41,8 +45,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v8.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v8.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v11.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v11.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -55,6 +59,9 @@ node tactics-board/test_tactics_feedback.mjs  # フィードバックリンク�
 node tactics-board/test_tactics_court_roster.mjs  # 縦向き・選手名・OCR取り込みテスト
 node tactics-board/test_tactics_member_input.mjs  # メンバー手入力テスト
 node tactics-board/test_tactics_ui.mjs  # UI統一（整列・余白・ボタン）テスト
+node tactics-board/test_tactics_uniform.mjs  # ユニフォーム型選手表示テスト
+node tactics-board/test_tactics_show_name.mjs  # 選手名表示切替テスト
+node tactics-board/test_tactics_guide.mjs  # 初回案内ガイドテスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -68,7 +75,8 @@ node tactics-board/test_tactics_ui.mjs  # UI統一（整列・余白・ボタン
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  v1.7（versionCode 8）の内部テスト公開後（2026-12-21）、
-  `{"versionCode":8,"versionName":"1.7"}` に上げ済みです。
+  v1.8（versionCode 9）の内部テスト公開後（2026-12-21）、
+  `{"versionCode":9,"versionName":"1.8"}` に上げ済みです。
+  v1.9（versionCode 10）・v1.10（versionCode 11）は公開後に上げます。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。

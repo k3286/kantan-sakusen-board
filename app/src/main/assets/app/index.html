@@ -30,15 +30,15 @@
     <button id="btnVideo" class="primary" disabled>動画で送る</button>
     <button id="btnReset">最初に戻す</button>
   </div>
-  <div class="save-row">
+  <div class="save-row" id="saveRow">
     <input id="playName" type="text" maxlength="40" placeholder="作戦の名前（例：速攻）">
     <button id="btnSave" disabled>作戦を保存</button>
   </div>
-  <div class="roster-row">
+  <div class="roster-row" id="rosterRow">
     <button id="btnMemberOpen" type="button">✏️ メンバーを手入力</button>
     <button id="btnOcrOpen" type="button">📷 メンバー表を取り込む</button>
   </div>
-  <p class="hint">使い方：①「記録」を押す　②選手やボールを指で動かす　③もう一度押して記録を止める　④「再生」で確認、「動画で送る」でMP4動画にしてLINEなどへ送れます。「メンバーを手入力」で味方・相手10人分をまとめて入れられます。選手をタップしても1人ずつ直せます。ハーフコートは縦向き（上がゴール）です。</p>
+  <p class="hint">「記録」→選手を動かす→止める→「再生」で確認、「動画で送る」でMP4にして送れます。選手タップで名前・背番号を直せます。</p>
 </section>
 
 <section id="tab-list" class="tab">
@@ -49,6 +49,10 @@
 
 <section id="tab-settings" class="tab">
   <h2>設定</h2>
+  <label class="info-row toggle-row" for="toggleShowName">
+    <span class="toggle-text">選手名を表示する<span class="toggle-note">ボードと動画の名前だけ隠れます</span></span>
+    <span class="switch"><input type="checkbox" id="toggleShowName" checked><span class="switch-track" aria-hidden="true"></span></span>
+  </label>
   <button type="button" class="info-row" id="btnGuide">初回案内をもう一度見る<span class="info-chev">›</span></button>
   <button type="button" class="info-row" id="btnHelp">使い方<span class="info-chev">›</span></button>
   <div id="helpBox" hidden>
@@ -56,12 +60,13 @@
     <p>②もう一度押して記録を止め、「再生」で動きを確認します。</p>
     <p>③「動画で送る」を押すとMP4動画になり、LINEなどへ送れます。</p>
     <p>④名前を付けて「作戦を保存」すると、作戦一覧からいつでも開けます。</p>
-    <p>選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。</p>
+    <p>選手はユニフォームの形で表示され、背番号は中央、名前は下に出ます。選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。名前を出したくないときは、設定の「選手名を表示する」を消してください。ボードと動画で名前だけ隠れ、背番号はそのまま出ます（名前のデータは消えません）。</p>
     <p>「メンバーを手入力」を押すと、味方（青）5人・相手（赤）5人の名前と背番号を一覧でまとめて入力・編集できます。空欄のままでも大丈夫です。入力したら「保存する」を押してください。</p>
     <p>「メンバー表を取り込む」では、紙のメンバー表を撮影するか写真を選ぶと、名前と背番号を読み取って取り込めます。読み取る範囲を選んでから読み取り、確認画面で直してから登録します。読み取れた分だけ取り込むので、足りないところは手で直してください。認識は端末の中で行い、写真や名前を外へ送ることはありません。</p>
     <p>ハーフコートは縦向き（上がゴール）で、コートの線はアイコンと同じ実寸比の描き方です。</p>
     <p>「作戦一覧」と「設定」の画面の下には、広告（バナー）が表示されます。ボード画面には表示されません。</p>
     <p>新しいバージョンがあるときは、起動時に画面の上にお知らせが出ます。確認のためバージョン情報だけを取得し、個人情報は送りません。</p>
+    <p>初回は、画面を実際に触りながら順に案内します（途中でスキップできます）。設定の「初回案内をもう一度見る」で、いつでも見直せます。</p>
     <p>分からない場合は、設定の「フィードバックを送る」からどうぞ。</p>
   </div>
   <button type="button" class="info-row" id="linkFeedback">フィードバックを送る<span class="info-chev">›</span></button>
@@ -70,17 +75,20 @@
 </section>
 
 <div id="guide" hidden>
-  <div class="guide-card">
-    <h2>はじめに</h2>
-    <p>選手を指で動かして、作戦の動きを記録できるボードです。</p>
-    <ol>
-      <li>「記録」を押す</li>
-      <li>選手やボールを指で動かす</li>
-      <li>もう一度押して記録を止める</li>
-      <li>「再生」で確認する</li>
-      <li>「動画で送る」でMP4動画にして送る</li>
-    </ol>
-    <button id="btnGuideClose" class="primary">はじめる</button>
+  <div class="guide-shade" id="guideShadeT"></div>
+  <div class="guide-shade" id="guideShadeB"></div>
+  <div class="guide-shade" id="guideShadeL"></div>
+  <div class="guide-shade" id="guideShadeR"></div>
+  <div id="guideRing" hidden></div>
+  <div class="guide-card" id="guideCard" role="dialog" aria-live="polite">
+    <div class="guide-step" id="guideStepLabel"></div>
+    <h2 id="guideTitle"></h2>
+    <p id="guideText"></p>
+    <div class="guide-dots" id="guideDots" aria-hidden="true"></div>
+    <div class="guide-btns">
+      <button id="btnGuideClose" type="button">スキップ</button>
+      <button id="btnGuideNext" type="button" class="primary">次へ</button>
+    </div>
   </div>
 </div>
 

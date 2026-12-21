@@ -28,16 +28,21 @@ import kotlin.math.sqrt
  *
  * JSON 形式: {"court":"half"|"full","coordVersion":2,
  *   "frames":[{"t":ms,"pos":{"b0":[x,y],...}}],
- *   "players":[{"id":"b0","name":"...","number":"7"},...]}
+ *   "players":[{"id":"b0","name":"...","number":"7"},...],"showName":true}
  * コート座標（実寸比×5）: フル 140x75（左右にゴール）、
- * ハーフ 75x70 の縦向き（上がゴール）。選手名・背番号も描く。
+ * ハーフ 75x70 の縦向き（上がゴール）。背番号は常に描き、選手名は
+ * showName（設定「選手名を表示する」、既定 true）が true のときだけ描く。
  */
 object VideoExporter {
 
     private const val FPS = 30
     private const val BIT_RATE = 4_000_000
     private const val MAX_DURATION_MS = 60_000L
-    private const val PLAYER_R = 4.2
+    // 選手は丸ではなく、角を丸くしたタンクトップ型ユニフォーム
+    // （半幅・半高さ、コート座標単位。JS側 app.js と同じ寸法・形）
+    private const val PLAYER_SCALE = 0.85 // もう少し小さめに
+    private const val PLAYER_HW = 3.5 * PLAYER_SCALE
+    private const val PLAYER_HH = 4.7 * PLAYER_SCALE
 
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
     private data class PlayerInfo(val name: String, val number: String)
@@ -47,6 +52,7 @@ object VideoExporter {
         val full = root.optString("court") == "full"
         val courtW = if (full) 140.0 else 75.0
         val courtH = if (full) 75.0 else 70.0
+        val showName = root.optBoolean("showName", true)
         val players = HashMap<String, PlayerInfo>()
         val playersJson = root.optJSONArray("players")
         if (playersJson != null) {
@@ -142,7 +148,7 @@ object VideoExporter {
                 val pos = posAt(frames, tMs)
                 val canvas = surface.lockCanvas(null)
                 try {
-                    drawFrame(canvas, width, height, courtW, courtH, full, pos, players)
+                    drawFrame(canvas, width, height, courtW, courtH, full, pos, players, showName)
                 } finally {
                     surface.unlockCanvasAndPost(canvas)
                 }
@@ -188,7 +194,8 @@ object VideoExporter {
         canvas: Canvas, width: Int, height: Int,
         courtW: Double, courtH: Double, full: Boolean,
         pos: Map<String, Pair<Double, Double>>,
-        players: Map<String, PlayerInfo>
+        players: Map<String, PlayerInfo>,
+        showName: Boolean
     ) {
         fun sx(x: Double) = (x / courtW * width).toFloat()
         fun sy(y: Double) = (y / courtH * height).toFloat()
@@ -240,33 +247,113 @@ object VideoExporter {
                 canvas.drawLine(x - br, y, x + br, y, paint)
                 canvas.drawLine(x, y - br, x, y + br, paint)
             } else {
-                val pr = sr(PLAYER_R)
-                paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor(
-                    if (id.startsWith("b")) "#2563eb" else "#dc2626"
-                )
-                canvas.drawCircle(x, y, pr, paint)
-                paint.style = Paint.Style.STROKE
-                paint.color = Color.WHITE
-                paint.strokeWidth = max(2f, width / 260f)
-                canvas.drawCircle(x, y, pr, paint)
-                val info = players[id]
-                val label = info?.number?.ifBlank { null }
-                    ?: if (id.startsWith("b")) {
-                        (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
-                    } else "D"
-                paint.style = Paint.Style.FILL
-                paint.color = Color.WHITE
-                paint.textAlign = Paint.Align.CENTER
-                paint.textSize = pr * if (label.length > 1) 0.85f else 1.05f
-                paint.isFakeBoldText = true
-                val baseline = y - (paint.descent() + paint.ascent()) / 2
-                canvas.drawText(label, x, baseline, paint)
-                val name = info?.name.orEmpty()
-                if (name.isNotEmpty()) drawName(canvas, paint, name, x, y + pr, width, height, ::sr)
+                drawPlayer(canvas, paint, id, x, y, width, players[id], ::sr)
+                val name = players[id]?.name.orEmpty()
+                if (showName && name.isNotEmpty()) {
+                    drawName(canvas, paint, name, x, y + sr(PLAYER_HH), width, height, ::sr)
+                }
                 paint.isFakeBoldText = false
             }
         }
+    }
+
+    /** タンクトップ型ユニフォームの輪郭（首元は浅い丸いU字、角は大きく丸める） */
+    private fun uniformPath(x: Float, y: Float, sr: (Double) -> Float): Path {
+        val u = sr(PLAYER_SCALE)
+        fun px(v: Double) = x + (v * u).toFloat()
+        fun py(v: Double) = y + (v * u).toFloat()
+        return Path().apply {
+            moveTo(px(-1.5), py(-4.7))
+            lineTo(px(-2.9), py(-4.7))
+            quadTo(px(-3.5), py(-4.7), px(-3.5), py(-3.8))
+            cubicTo(px(-3.5), py(-2.5), px(-2.45), py(-2.1), px(-2.55), py(-0.9))
+            cubicTo(px(-2.62), py(0.2), px(-3.35), py(0.6), px(-3.35), py(1.7))
+            lineTo(px(-3.35), py(3.7))
+            quadTo(px(-3.35), py(4.7), px(-2.5), py(4.7))
+            lineTo(px(2.5), py(4.7))
+            quadTo(px(3.35), py(4.7), px(3.35), py(3.7))
+            lineTo(px(3.35), py(1.7))
+            cubicTo(px(3.35), py(0.6), px(2.62), py(0.2), px(2.55), py(-0.9))
+            cubicTo(px(2.45), py(-2.1), px(3.5), py(-2.5), px(3.5), py(-3.8))
+            quadTo(px(3.5), py(-4.7), px(2.9), py(-4.7))
+            lineTo(px(1.5), py(-4.7))
+            quadTo(px(0.0), py(-3.1), px(-1.5), py(-4.7))
+            close()
+        }
+    }
+
+    /** ユニフォームの縁取り: 首元リブ（二重）・脇ぐり・サイド縦・裾（二重） */
+    private fun drawUniformTrim(
+        canvas: Canvas, paint: Paint, x: Float, y: Float, sr: (Double) -> Float
+    ) {
+        val u = sr(PLAYER_SCALE)
+        canvas.save()
+        canvas.clipPath(uniformPath(x, y, sr))
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.argb(242, 255, 255, 255)
+        paint.strokeCap = Paint.Cap.ROUND
+        // 首元リブ
+        paint.strokeWidth = max(2f, sr(0.62))
+        canvas.drawPath(Path().apply {
+            moveTo(x - 1.62f * u, y - (4.8 * u).toFloat())
+            quadTo(x, y - 2.95f * u, x + 1.62f * u, y - (4.8 * u).toFloat())
+        }, paint)
+        paint.strokeWidth = max(1f, sr(0.26))
+        canvas.drawPath(Path().apply {
+            moveTo(x - 1.78f * u, y - (4.8 * u).toFloat())
+            quadTo(x, y - 2.55f * u, x + 1.78f * u, y - (4.8 * u).toFloat())
+        }, paint)
+        // 脇ぐりのライン
+        paint.strokeWidth = max(1.4f, sr(0.45))
+        for (sign in floatArrayOf(-1f, 1f)) {
+            canvas.drawPath(Path().apply {
+                moveTo(x + sign * 3.42f * u, y - 3.9f * u)
+                cubicTo(
+                    x + sign * 3.42f * u, y - 2.5f * u,
+                    x + sign * 2.35f * u, y - 2.05f * u,
+                    x + sign * 2.45f * u, y - 0.85f * u
+                )
+            }, paint)
+        }
+        // サイドの縦ライン
+        paint.strokeWidth = max(1.2f, sr(0.4))
+        for (v in floatArrayOf(-2.78f, 2.78f)) {
+            canvas.drawLine(x + v * u, y + 0.9f * u, x + v * u, y + (4.8 * u).toFloat(), paint)
+        }
+        // 裾のライン（二重）
+        canvas.drawLine(x - (3.5 * u).toFloat(), y + 3.95f * u, x + (3.5 * u).toFloat(), y + 3.95f * u, paint)
+        paint.strokeWidth = max(1f, sr(0.24))
+        canvas.drawLine(x - (3.5 * u).toFloat(), y + 4.35f * u, x + (3.5 * u).toFloat(), y + 4.35f * u, paint)
+        canvas.restore()
+    }
+
+    private fun drawPlayer(
+        canvas: Canvas, paint: Paint, id: String, x: Float, y: Float,
+        width: Int, info: PlayerInfo?, sr: (Double) -> Float
+    ) {
+        val u = sr(PLAYER_SCALE)
+        val path = uniformPath(x, y, sr)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor(if (id.startsWith("b")) "#2563eb" else "#dc2626")
+        canvas.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.WHITE
+        paint.strokeWidth = max(2f, width / 260f)
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(path, paint)
+        drawUniformTrim(canvas, paint, x, y, sr)
+        // 背番号はユニフォーム中央（首元ぶん少し下）
+        val label = info?.number?.ifBlank { null }
+            ?: if (id.startsWith("b")) {
+                (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
+            } else "D"
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = sr((if (label.length > 1) 3.5 else 4.1) * PLAYER_SCALE)
+        paint.isFakeBoldText = true
+        val baseline = y + 0.95f * u - (paint.descent() + paint.ascent()) / 2
+        canvas.drawText(label, x, baseline, paint)
     }
 
     private fun drawName(
