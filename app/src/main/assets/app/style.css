@@ -309,3 +309,21 @@ canvas {
 }
 .member-row .m-no { text-align: center; font-weight: 700; }
 .member-row input::placeholder { color: #a6a9cc; font-weight: 400; }
+
+/* メンバー手入力はスクロールなしで全体が見えるよう、画面の高さに合わせて詰める */
+#memberEditor { padding: 8px; overflow: hidden; }
+#memberEditor .modal-card {
+  padding: 12px 14px;
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+}
+#memberEditor h2 { margin-bottom: 2px; font-size: 17px; }
+#memberEditor .modal-note { margin-bottom: 8px; line-height: 1.45; }
+#memberEditor .member-section { padding: 7px 10px 5px; margin-bottom: 8px; }
+#memberEditor .member-head { font-size: 14px; margin-bottom: 2px; }
+#memberEditor .member-cols { padding-bottom: 2px; }
+#memberEditor .member-row { margin-bottom: 4px; }
+#memberEditor .member-row:last-child { margin-bottom: 1px; }
+#memberEditor .member-row input { height: clamp(30px, 5dvh, 40px); }
+#memberEditor .modal-btns { margin-top: 10px; }
+#memberEditor .modal-btns button { min-height: clamp(40px, 6dvh, 50px); }

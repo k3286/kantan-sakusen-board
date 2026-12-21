@@ -38,10 +38,11 @@ object VideoExporter {
     private const val FPS = 30
     private const val BIT_RATE = 4_000_000
     private const val MAX_DURATION_MS = 60_000L
-    // 選手は丸ではなく、角を丸くしたタンクトップ型ユニフォーム
+    // 選手は丸ではなく、タンクトップ型ユニフォーム
+    // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
     // （半幅・半高さ、コート座標単位。JS側 app.js と同じ寸法・形）
-    private const val PLAYER_SCALE = 0.85 // もう少し小さめに
-    private const val PLAYER_HW = 3.5 * PLAYER_SCALE
+    private const val PLAYER_SCALE = 0.8 // 大きすぎないサイズに
+    private const val PLAYER_HW = 3.35 * PLAYER_SCALE
     private const val PLAYER_HH = 4.7 * PLAYER_SCALE
 
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
@@ -257,32 +258,31 @@ object VideoExporter {
         }
     }
 
-    /** タンクトップ型ユニフォームの輪郭（首元は浅い丸いU字、角は大きく丸める） */
+    /** タンクトップ型ユニフォームの輪郭（肩は平ら、首元は深いU字、脇〜裾はまっすぐ） */
     private fun uniformPath(x: Float, y: Float, sr: (Double) -> Float): Path {
         val u = sr(PLAYER_SCALE)
         fun px(v: Double) = x + (v * u).toFloat()
         fun py(v: Double) = y + (v * u).toFloat()
         return Path().apply {
-            moveTo(px(-1.5), py(-4.7))
-            lineTo(px(-2.9), py(-4.7))
-            quadTo(px(-3.5), py(-4.7), px(-3.5), py(-3.8))
-            cubicTo(px(-3.5), py(-2.5), px(-2.45), py(-2.1), px(-2.55), py(-0.9))
-            cubicTo(px(-2.62), py(0.2), px(-3.35), py(0.6), px(-3.35), py(1.7))
-            lineTo(px(-3.35), py(3.7))
-            quadTo(px(-3.35), py(4.7), px(-2.5), py(4.7))
-            lineTo(px(2.5), py(4.7))
-            quadTo(px(3.35), py(4.7), px(3.35), py(3.7))
-            lineTo(px(3.35), py(1.7))
-            cubicTo(px(3.35), py(0.6), px(2.62), py(0.2), px(2.55), py(-0.9))
-            cubicTo(px(2.45), py(-2.1), px(3.5), py(-2.5), px(3.5), py(-3.8))
-            quadTo(px(3.5), py(-4.7), px(2.9), py(-4.7))
-            lineTo(px(1.5), py(-4.7))
-            quadTo(px(0.0), py(-3.1), px(-1.5), py(-4.7))
+            moveTo(px(-1.3), py(-4.7))
+            lineTo(px(-2.62), py(-4.7))
+            quadTo(px(-2.82), py(-4.7), px(-2.84), py(-4.42))
+            cubicTo(px(-2.92), py(-3.1), px(-3.3), py(-1.6), px(-3.35), py(-0.25))
+            lineTo(px(-3.35), py(4.35))
+            quadTo(px(-3.35), py(4.7), px(-3.0), py(4.7))
+            lineTo(px(3.0), py(4.7))
+            quadTo(px(3.35), py(4.7), px(3.35), py(4.35))
+            lineTo(px(3.35), py(-0.25))
+            cubicTo(px(3.3), py(-1.6), px(2.92), py(-3.1), px(2.84), py(-4.42))
+            quadTo(px(2.82), py(-4.7), px(2.62), py(-4.7))
+            lineTo(px(1.3), py(-4.7))
+            cubicTo(px(1.3), py(-3.82), px(0.72), py(-3.3), px(0.0), py(-3.3))
+            cubicTo(px(-0.72), py(-3.3), px(-1.3), py(-3.82), px(-1.3), py(-4.7))
             close()
         }
     }
 
-    /** ユニフォームの縁取り: 首元リブ（二重）・脇ぐり・サイド縦・裾（二重） */
+    /** ユニフォームの縁取りは脇ぐりの白ラインだけ（首元・裾には付けない） */
     private fun drawUniformTrim(
         canvas: Canvas, paint: Paint, x: Float, y: Float, sr: (Double) -> Float
     ) {
@@ -292,38 +292,17 @@ object VideoExporter {
         paint.style = Paint.Style.STROKE
         paint.color = Color.argb(242, 255, 255, 255)
         paint.strokeCap = Paint.Cap.ROUND
-        // 首元リブ
-        paint.strokeWidth = max(2f, sr(0.62))
-        canvas.drawPath(Path().apply {
-            moveTo(x - 1.62f * u, y - (4.8 * u).toFloat())
-            quadTo(x, y - 2.95f * u, x + 1.62f * u, y - (4.8 * u).toFloat())
-        }, paint)
-        paint.strokeWidth = max(1f, sr(0.26))
-        canvas.drawPath(Path().apply {
-            moveTo(x - 1.78f * u, y - (4.8 * u).toFloat())
-            quadTo(x, y - 2.55f * u, x + 1.78f * u, y - (4.8 * u).toFloat())
-        }, paint)
-        // 脇ぐりのライン
-        paint.strokeWidth = max(1.4f, sr(0.45))
+        paint.strokeWidth = max(1.6f, sr(0.44))
         for (sign in floatArrayOf(-1f, 1f)) {
             canvas.drawPath(Path().apply {
-                moveTo(x + sign * 3.42f * u, y - 3.9f * u)
+                moveTo(x + sign * 2.02f * u, y - (4.85 * u).toFloat())
                 cubicTo(
-                    x + sign * 3.42f * u, y - 2.5f * u,
-                    x + sign * 2.35f * u, y - 2.05f * u,
-                    x + sign * 2.45f * u, y - 0.85f * u
+                    x + sign * 2.12f * u, y - 3.05f * u,
+                    x + sign * 2.82f * u, y - 1.35f * u,
+                    x + sign * 3.42f * u, y - 0.32f * u
                 )
             }, paint)
         }
-        // サイドの縦ライン
-        paint.strokeWidth = max(1.2f, sr(0.4))
-        for (v in floatArrayOf(-2.78f, 2.78f)) {
-            canvas.drawLine(x + v * u, y + 0.9f * u, x + v * u, y + (4.8 * u).toFloat(), paint)
-        }
-        // 裾のライン（二重）
-        canvas.drawLine(x - (3.5 * u).toFloat(), y + 3.95f * u, x + (3.5 * u).toFloat(), y + 3.95f * u, paint)
-        paint.strokeWidth = max(1f, sr(0.24))
-        canvas.drawLine(x - (3.5 * u).toFloat(), y + 4.35f * u, x + (3.5 * u).toFloat(), y + 4.35f * u, paint)
         canvas.restore()
     }
 
@@ -342,7 +321,7 @@ object VideoExporter {
         paint.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(path, paint)
         drawUniformTrim(canvas, paint, x, y, sr)
-        // 背番号はユニフォーム中央（首元ぶん少し下）
+        // 背番号はユニフォーム中央に大きく
         val label = info?.number?.ifBlank { null }
             ?: if (id.startsWith("b")) {
                 (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
@@ -350,9 +329,9 @@ object VideoExporter {
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = sr((if (label.length > 1) 3.5 else 4.1) * PLAYER_SCALE)
+        paint.textSize = sr((when { label.length >= 3 -> 3.2; label.length == 2 -> 4.0; else -> 4.6 }) * PLAYER_SCALE)
         paint.isFakeBoldText = true
-        val baseline = y + 0.95f * u - (paint.descent() + paint.ascent()) / 2
+        val baseline = y + 1.15f * u - (paint.descent() + paint.ascent()) / 2
         canvas.drawText(label, x, baseline, paint)
     }
 

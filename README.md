@@ -4,7 +4,7 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.11（versionCode 12）
+- 現在のバージョン: 1.12（versionCode 13）
 - アイコン: 木目フルコート＋中央の再生ボタン（人・破線・ボールなし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -18,7 +18,8 @@
   （FIBA 28m×15m）で、木目・白線・ゴールは小さい円と線の記号・
   破線のフリースローアークなど、アイコンと同じ描き方
 - 味方5人（青）・相手5人（赤）・ボールをドラッグ移動。選手は丸ではなく、
-  角を丸くしたタンクトップ型ユニフォームの形で、背番号は中央、名前は下に表示
+  タンクトップ型ユニフォームの形（深いU字の首元、脇の白ライン、
+  脇から裾までまっすぐ）で、背番号は中央に大きく、名前は下に表示
   （ボード・保存した作戦・動画すべて同じ見た目）。設定の「選手名を表示する」
   で名前ラベルだけを出す／隠す切替ができ（既定は表示、端末内に保存）、
   ボード・再生・動画に反映されます（背番号と名前データはそのまま残ります）
@@ -33,6 +34,8 @@
   読めなかった行は参考表示）
 - 画面全体の見た目を統一（色・余白・ボタンの高さ・タブ／切替の形を
   共通デザインにそろえ、メンバー手入力はチームごとのカード＋列見出しで整列）
+- ボールの近くにいる選手を動かすとボールも一緒についてくる（ボールを直接
+  ドラッグすればボールだけ移動）。記録・再生・動画でも同じ動き
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
@@ -47,8 +50,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v12.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v12.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v13.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v13.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -65,6 +68,7 @@ node tactics-board/test_tactics_uniform.mjs  # ユニフォーム型選手表示
 node tactics-board/test_tactics_show_name.mjs  # 選手名表示切替テスト
 node tactics-board/test_tactics_guide.mjs  # 初回案内ガイドテスト
 node tactics-board/test_tactics_icon.mjs  # アイコン一式テスト
+node tactics-board/test_tactics_ball_follow.mjs  # ボール追従テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -78,7 +82,7 @@ node tactics-board/test_tactics_icon.mjs  # アイコン一式テスト
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  v1.11（versionCode 12）の内部テスト公開後（2026-12-21）、
-  `{"versionCode":12,"versionName":"1.11"}` に上げ済みです。
+  v1.12（versionCode 13）の内部テスト公開後（2026-12-21）、
+  `{"versionCode":13,"versionName":"1.12"}` に上げ済みです。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。

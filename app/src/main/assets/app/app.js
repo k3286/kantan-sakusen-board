@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.10";
-  var APP_VERSION_CODE = 11;
+  var APP_VERSION = "1.12";
+  var APP_VERSION_CODE = 13;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
@@ -27,10 +27,11 @@
   var court = "half";
   function courtW(){ return court === "full" ? 140 : 75; }
   function courtH(){ return court === "full" ? 75 : 70; }
-  // 選手は丸ではなく、角を丸くしたタンクトップ型ユニフォームで描く
+  // 選手は丸ではなく、タンクトップ型ユニフォームで描く
+  // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
   // （半幅・半高さ、コート座標単位。動画側 VideoExporter と同じ寸法・形）
-  var PLAYER_SCALE = 0.85; // もう少し小さめに
-  var PLAYER_HW = 3.5 * PLAYER_SCALE, PLAYER_HH = 4.7 * PLAYER_SCALE;
+  var PLAYER_SCALE = 0.8; // 大きすぎないサイズに
+  var PLAYER_HW = 3.35 * PLAYER_SCALE, PLAYER_HH = 4.7 * PLAYER_SCALE;
 
   // ---- 選手名・背番号（名簿） ----
   // id（b0〜b4/r0〜r4）ごとの {name, number}。端末内に保存し、
@@ -247,73 +248,47 @@
     ctx.beginPath(); ctx.moveTo(x-br,y); ctx.lineTo(x+br,y); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x,y-br); ctx.lineTo(x,y+br); ctx.stroke();
   }
-  /* タンクトップ型ユニフォームの輪郭。首元は浅い丸いU字、肩・裾の角は
-     大きく丸め、脇はなめらかにくびれさせる（とがった所を作らない）。 */
+  /* タンクトップ型ユニフォームの輪郭。肩は平らに、首元は深い丸いU字、
+     脇ぐりから脇へなめらかに広がり、脇から裾まではまっすぐ下ろす。
+     裾の角だけ少し丸める。 */
   function uniformPath(x, y){
     var u = sr(PLAYER_SCALE);
     function X(v){ return x + v*u; }
     function Y(v){ return y + v*u; }
     ctx.beginPath();
-    ctx.moveTo(X(-1.5), Y(-4.7));                    // 首元 左
-    ctx.lineTo(X(-2.9), Y(-4.7));                    // 左肩
-    ctx.quadraticCurveTo(X(-3.5), Y(-4.7), X(-3.5), Y(-3.8));
-    ctx.bezierCurveTo(X(-3.5), Y(-2.5), X(-2.45), Y(-2.1), X(-2.55), Y(-0.9)); // 左脇のくびれ
-    ctx.bezierCurveTo(X(-2.62), Y(0.2), X(-3.35), Y(0.6), X(-3.35), Y(1.7));
-    ctx.lineTo(X(-3.35), Y(3.7));
-    ctx.quadraticCurveTo(X(-3.35), Y(4.7), X(-2.5), Y(4.7)); // 裾 左角
-    ctx.lineTo(X(2.5), Y(4.7));                      // 裾
-    ctx.quadraticCurveTo(X(3.35), Y(4.7), X(3.35), Y(3.7));        // 裾 右角
-    ctx.lineTo(X(3.35), Y(1.7));
-    ctx.bezierCurveTo(X(3.35), Y(0.6), X(2.62), Y(0.2), X(2.55), Y(-0.9)); // 右脇
-    ctx.bezierCurveTo(X(2.45), Y(-2.1), X(3.5), Y(-2.5), X(3.5), Y(-3.8));
-    ctx.quadraticCurveTo(X(3.5), Y(-4.7), X(2.9), Y(-4.7)); // 右肩
-    ctx.lineTo(X(1.5), Y(-4.7));
-    ctx.quadraticCurveTo(X(0), Y(-3.1), X(-1.5), Y(-4.7)); // 首元の丸いU字
+    ctx.moveTo(X(-1.3), Y(-4.7));                    // 首元 左
+    ctx.lineTo(X(-2.62), Y(-4.7));                   // 左肩
+    ctx.quadraticCurveTo(X(-2.82), Y(-4.7), X(-2.84), Y(-4.42));
+    ctx.bezierCurveTo(X(-2.92), Y(-3.1), X(-3.3), Y(-1.6), X(-3.35), Y(-0.25)); // 左脇ぐり
+    ctx.lineTo(X(-3.35), Y(4.35));                   // 左脇〜裾（まっすぐ）
+    ctx.quadraticCurveTo(X(-3.35), Y(4.7), X(-3.0), Y(4.7));
+    ctx.lineTo(X(3.0), Y(4.7));                      // 裾
+    ctx.quadraticCurveTo(X(3.35), Y(4.7), X(3.35), Y(4.35));
+    ctx.lineTo(X(3.35), Y(-0.25));                   // 右脇〜裾（まっすぐ）
+    ctx.bezierCurveTo(X(3.3), Y(-1.6), X(2.92), Y(-3.1), X(2.84), Y(-4.42)); // 右脇ぐり
+    ctx.quadraticCurveTo(X(2.82), Y(-4.7), X(2.62), Y(-4.7)); // 右肩
+    ctx.lineTo(X(1.3), Y(-4.7));
+    // 首元の深いU字
+    ctx.bezierCurveTo(X(1.3), Y(-3.82), X(0.72), Y(-3.3), X(0), Y(-3.3));
+    ctx.bezierCurveTo(X(-0.72), Y(-3.3), X(-1.3), Y(-3.82), X(-1.3), Y(-4.7));
     ctx.closePath();
   }
-  /* ユニフォームの縁取り: 首元のリブ（丸いU字の二重ライン）、脇ぐりの
-     ライン、サイドの縦ライン、裾のライン。輪郭でクリップして中だけに描く。 */
+  /* ユニフォームの縁取りは脇ぐりの白ラインだけ（首元・裾には付けない）。
+     輪郭でクリップして中だけに描く。 */
   function drawUniformTrim(x, y, u){
     ctx.save();
     uniformPath(x, y); ctx.clip();
     ctx.strokeStyle = "rgba(255,255,255,.95)";
     ctx.lineCap = "round";
-    // 首元リブ: U字に沿った太めの帯＋内側の細いライン
-    ctx.lineWidth = Math.max(2, sr(0.62));
-    ctx.beginPath();
-    ctx.moveTo(x - 1.62*u, y - 4.8*u);
-    ctx.quadraticCurveTo(x, y - 2.95*u, x + 1.62*u, y - 4.8*u);
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1, sr(0.26));
-    ctx.beginPath();
-    ctx.moveTo(x - 1.78*u, y - 4.8*u);
-    ctx.quadraticCurveTo(x, y - 2.55*u, x + 1.78*u, y - 4.8*u);
-    ctx.stroke();
-    // 脇ぐりのライン（くびれに沿う曲線、左右）
-    ctx.lineWidth = Math.max(1.4, sr(0.45));
+    ctx.lineWidth = Math.max(1.6, sr(0.44));
     [-1, 1].forEach(function(sign){
       ctx.beginPath();
-      ctx.moveTo(x + sign*3.42*u, y - 3.9*u);
-      ctx.bezierCurveTo(x + sign*3.42*u, y - 2.5*u,
-                        x + sign*2.35*u, y - 2.05*u,
-                        x + sign*2.45*u, y - 0.85*u);
+      ctx.moveTo(x + sign*2.02*u, y - 4.85*u);
+      ctx.bezierCurveTo(x + sign*2.12*u, y - 3.05*u,
+                        x + sign*2.82*u, y - 1.35*u,
+                        x + sign*3.42*u, y - 0.32*u);
       ctx.stroke();
     });
-    // サイドの縦ライン（脇から裾まで）
-    ctx.lineWidth = Math.max(1.2, sr(0.4));
-    [-2.78, 2.78].forEach(function(v){
-      ctx.beginPath();
-      ctx.moveTo(x + v*u, y + 0.9*u); ctx.lineTo(x + v*u, y + 4.8*u);
-      ctx.stroke();
-    });
-    // 裾のライン（二重）
-    ctx.beginPath();
-    ctx.moveTo(x - 3.5*u, y + 3.95*u); ctx.lineTo(x + 3.5*u, y + 3.95*u);
-    ctx.stroke();
-    ctx.lineWidth = Math.max(1, sr(0.24));
-    ctx.beginPath();
-    ctx.moveTo(x - 3.5*u, y + 4.35*u); ctx.lineTo(x + 3.5*u, y + 4.35*u);
-    ctx.stroke();
     ctx.restore();
   }
   function drawPlayer(p, cw){
@@ -323,12 +298,13 @@
     ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(2,cw/260);
     ctx.lineJoin = "round"; ctx.stroke();
     drawUniformTrim(x, y, u);
-    // 背番号はユニフォーム中央（首元ぶん少し下）
+    // 背番号はユニフォーム中央に大きく
     var label = p.number || p.label;
+    var numSize = label.length >= 3 ? 3.2 : (label.length === 2 ? 4.0 : 4.6);
     ctx.fillStyle = "#fff";
-    ctx.font = "bold " + Math.round(sr((label.length > 1 ? 3.5 : 4.1) * PLAYER_SCALE)) + "px sans-serif";
+    ctx.font = "bold " + Math.round(sr(numSize * PLAYER_SCALE)) + "px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(label, x, y + 0.95*u);
+    ctx.fillText(label, x, y + 1.15*u);
     if(showName && p.name) drawName(p, x, y + sr(PLAYER_HH));
   }
   function drawName(p, x, yTop){
@@ -413,7 +389,17 @@
   }
 
   // ---- ドラッグ／タップ（タップで選手名・背番号の編集） ----
+  // ボールの近くにいる選手（ボールを持っている選手）を動かすときは、
+  // ボールも相対位置を保って一緒についてくる。記録のスナップショットに
+  // ボール位置も入るため、再生・動画でも同じ動きになる。
+  // ボールを直接ドラッグすれば、ボールだけを動かせる（パスなど）。
+  var BALL_FOLLOW_DIST = 7.5; // コート座標単位（初期配置の選手〜ボールは約4.6）
   var drag = null;
+  function clampCourt(v, max){ return Math.min(max - 2, Math.max(2, v)); }
+  function ballPiece(){
+    for(var i=0;i<pieces.length;i++) if(pieces[i].ball) return pieces[i];
+    return null;
+  }
   function toCourt(e){
     var rect = canvas.getBoundingClientRect();
     var cx = e.touches ? e.touches[0].clientX : e.clientX;
@@ -432,7 +418,16 @@
     });
     if(best){
       drag = {piece:best, dx:best.x-pt.x, dy:best.y-pt.y,
-              startX:pt.x, startY:pt.y, startT:Date.now(), moved:false};
+              startX:pt.x, startY:pt.y, startT:Date.now(), moved:false,
+              pieceStartX:best.x, pieceStartY:best.y, ball:null,
+              ballStartX:0, ballStartY:0};
+      if(!best.ball){
+        var ball = ballPiece();
+        if(ball && Math.hypot(ball.x-best.x, ball.y-best.y) <= BALL_FOLLOW_DIST){
+          drag.ball = ball;
+          drag.ballStartX = ball.x; drag.ballStartY = ball.y;
+        }
+      }
       e.preventDefault();
     }
   }
@@ -442,8 +437,14 @@
     if(Math.hypot(pt.x-drag.startX, pt.y-drag.startY) > 1.6 && !drag.moved){
       drag.moved = true; guideNotify("drag");
     }
-    drag.piece.x = Math.min(courtW()-2, Math.max(2, pt.x + drag.dx));
-    drag.piece.y = Math.min(courtH()-2, Math.max(2, pt.y + drag.dy));
+    drag.piece.x = clampCourt(pt.x + drag.dx, courtW());
+    drag.piece.y = clampCourt(pt.y + drag.dy, courtH());
+    if(drag.ball){
+      drag.ball.x = clampCourt(
+        drag.ballStartX + (drag.piece.x - drag.pieceStartX), courtW());
+      drag.ball.y = clampCourt(
+        drag.ballStartY + (drag.piece.y - drag.pieceStartY), courtH());
+    }
     draw(); e.preventDefault();
   }
   function onUp(){
