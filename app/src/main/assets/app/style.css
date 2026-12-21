@@ -49,8 +49,8 @@ button.recording { background:#e33; color:#fff; }
   .buttons button { font-size:17px; }
 }
 /* 選手名・背番号／メンバー表取り込み */
-.roster-row { padding:0 0 4px; }
-.roster-row button { width:100%; min-height:48px; padding:12px 6px; font-size:15px; font-weight:700; border:2px solid #fff; border-radius:12px; background:transparent; color:#fff; cursor:pointer; }
+.roster-row { display:flex; gap:8px; padding:0 0 4px; }
+.roster-row button { flex:1; min-width:0; min-height:48px; padding:12px 6px; font-size:15px; font-weight:700; border:2px solid #fff; border-radius:12px; background:transparent; color:#fff; cursor:pointer; }
 .modal { position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; padding:16px; z-index:20; overflow-y:auto; }
 .modal[hidden] { display:none; }
 .modal-card { background:#fff; color:#1a1c53; border-radius:16px; padding:18px; max-width:420px; width:100%; line-height:1.6; max-height:92vh; overflow-y:auto; }
@@ -77,3 +77,14 @@ button.recording { background:#e33; color:#fff; }
 .ocr-row .o-del { flex:none; width:44px; border:none; border-radius:10px; background:#fee2e2; color:#b91c1c; font-size:18px; font-weight:700; cursor:pointer; }
 .add-row { width:100%; margin-top:4px; }
 #ocrRaw { white-space:pre-wrap; font-size:12px; background:#f1f2fb; border-radius:10px; padding:10px; max-height:120px; overflow-y:auto; }
+
+/* メンバー手入力（一覧） */
+.member-head { display:flex; align-items:center; gap:8px; font-size:15px; margin:10px 0 6px; }
+.team-dot { width:16px; height:16px; border-radius:50%; flex:none; }
+.team-dot.blue { background:#2563eb; }
+.team-dot.red { background:#dc2626; }
+.member-row { display:flex; gap:6px; margin-bottom:4px; align-items:center; }
+.member-row .m-label { flex:none; width:28px; text-align:center; font-weight:700; opacity:.7; }
+.member-row input { padding:8px 10px; font-size:16px; border:2px solid #c7c9e8; border-radius:10px; min-width:0; }
+.member-row .m-no { width:64px; flex:none; text-align:center; }
+.member-row .m-name { flex:1; }

@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.5";
-  var APP_VERSION_CODE = 6;
+  var APP_VERSION = "1.6";
+  var APP_VERSION_CODE = 7;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
@@ -38,6 +38,13 @@
   }
   function storeRoster(){
     try { localStorage.setItem(LS_ROSTER, JSON.stringify(roster)); } catch(e){}
+  }
+  function cleanMember(name, number){
+    return {name:(name || "").trim().slice(0,12),
+            number:(number || "").trim().slice(0,3)};
+  }
+  function setMember(id, name, number){
+    roster[id] = cleanMember(name, number);
   }
   function rosterList(){
     return pieces.filter(function(p){ return !p.ball; }).map(function(p){
@@ -308,6 +315,7 @@
     $("btnHalf").disabled = busy || mode === "recording";
     $("btnFull").disabled = busy || mode === "recording";
     $("btnOcrOpen").disabled = busy || mode === "recording";
+    $("btnMemberOpen").disabled = busy || mode === "recording";
   }
 
   // ---- ドラッグ／タップ（タップで選手名・背番号の編集） ----
@@ -368,9 +376,9 @@
   function closePlayerEditor(){ $("playerEditor").hidden = true; editing = null; }
   function savePlayerEditor(name, number){
     if(!editing) return;
-    editing.name = name.trim().slice(0,12);
-    editing.number = number.trim().slice(0,3);
-    roster[editing.id] = {name:editing.name, number:editing.number};
+    setMember(editing.id, name, number);
+    editing.name = roster[editing.id].name;
+    editing.number = roster[editing.id].number;
     storeRoster();
     setStatus("選手名・背番号を保存しました。");
     closePlayerEditor(); draw();
@@ -380,6 +388,56 @@
   });
   $("playerClear").addEventListener("click", function(){ savePlayerEditor("", ""); });
   $("playerCancel").addEventListener("click", closePlayerEditor);
+
+
+  // ---- メンバー手入力（一覧で青5人・赤5人をまとめて入力） ----
+  function memberRowEl(piece, index){
+    var row = document.createElement("div"); row.className = "member-row";
+    row.setAttribute("data-id", piece.id);
+    var label = document.createElement("span");
+    label.className = "m-label"; label.textContent = String(index + 1);
+    var no = document.createElement("input");
+    no.className = "m-no"; no.value = piece.number || "";
+    no.maxLength = 3; no.setAttribute("inputmode","numeric");
+    no.placeholder = "No.";
+    no.setAttribute("aria-label", "背番号");
+    var name = document.createElement("input");
+    name.className = "m-name"; name.value = piece.name || "";
+    name.maxLength = 12; name.placeholder = "名前";
+    name.setAttribute("aria-label", "名前");
+    row.appendChild(label); row.appendChild(no); row.appendChild(name);
+    return row;
+  }
+  function openMemberEditor(){
+    var blue = $("memberBlue"), red = $("memberRed");
+    blue.innerHTML = ""; red.innerHTML = "";
+    pieces.filter(function(p){ return !p.ball; }).forEach(function(p){
+      var box = p.id.charAt(0) === "b" ? blue : red;
+      box.appendChild(memberRowEl(p, Number(p.id.charAt(1))));
+    });
+    $("memberEditor").hidden = false;
+  }
+  function closeMemberEditor(){ $("memberEditor").hidden = true; }
+  $("btnMemberOpen").addEventListener("click", openMemberEditor);
+  $("memberCancel").addEventListener("click", closeMemberEditor);
+  $("memberClear").addEventListener("click", function(){
+    document.querySelectorAll("#memberEditor .member-row input")
+      .forEach(function(input){ input.value = ""; });
+  });
+  $("memberSave").addEventListener("click", function(){
+    var count = 0;
+    document.querySelectorAll("#memberEditor .member-row").forEach(function(row){
+      var name = row.querySelector(".m-name").value;
+      var number = row.querySelector(".m-no").value;
+      setMember(row.getAttribute("data-id"), name, number);
+      if(name.trim() || number.trim()) count++;
+    });
+    applyRoster([]);
+    closeMemberEditor(); draw();
+    setStatus(count
+      ? "メンバー" + count + "人分を保存しました。"
+      : "メンバーの名前・背番号を消しました。");
+  });
 
   // ---- コート切替 ----
   function setCourt(c){
@@ -820,9 +878,8 @@
         rows.length + " 人で置き換えますか？")) return;
     for(var i=0;i<5;i++){
       var id = ocrTeam + i;
-      roster[id] = rows[i]
-        ? {name:rows[i].name.slice(0,12), number:rows[i].no.slice(0,3)}
-        : {name:"", number:""};
+      if(rows[i]) setMember(id, rows[i].name, rows[i].no);
+      else setMember(id, "", "");
     }
     applyRoster([]);
     $("ocrConfirm").hidden = true;
