@@ -4,7 +4,9 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.10（versionCode 11）
+- 現在のバージョン: 1.11（versionCode 12）
+- アイコン: 木目フルコート＋中央の再生ボタン（人・破線・ボールなし。
+  `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）
@@ -45,8 +47,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v11.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v11.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v12.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v12.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -62,6 +64,7 @@ node tactics-board/test_tactics_ui.mjs  # UI統一（整列・余白・ボタン
 node tactics-board/test_tactics_uniform.mjs  # ユニフォーム型選手表示テスト
 node tactics-board/test_tactics_show_name.mjs  # 選手名表示切替テスト
 node tactics-board/test_tactics_guide.mjs  # 初回案内ガイドテスト
+node tactics-board/test_tactics_icon.mjs  # アイコン一式テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -75,8 +78,7 @@ node tactics-board/test_tactics_guide.mjs  # 初回案内ガイドテスト
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  v1.8（versionCode 9）の内部テスト公開後（2026-12-21）、
-  `{"versionCode":9,"versionName":"1.8"}` に上げ済みです。
-  v1.9（versionCode 10）・v1.10（versionCode 11）は公開後に上げます。
+  v1.11（versionCode 12）の内部テスト公開後（2026-12-21）、
+  `{"versionCode":12,"versionName":"1.11"}` に上げ済みです。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
