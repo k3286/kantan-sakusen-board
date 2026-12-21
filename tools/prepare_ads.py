@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AdMob 依存 AAR のマニフェストをアプリのマニフェストへ統合する。
+"""依存 AAR（AdMob・ML Kit OCR）のマニフェストをアプリへ統合する。
 
 Gradle が使えないため手動で統合する（既存3アプリの prepare_*.py と同じ方式）。
 使い方: prepare_ads.py <アプリのAndroidManifest.xml> <AAR展開先ディレクトリ>
@@ -85,6 +85,16 @@ def main():
                         application.append(copy.deepcopy(c))
                         app_children.add(key)
                         added.append((c.tag, c.get(q('name'))))
+                    else:
+                        # 同じservice/providerが複数AARにある場合（ML Kitの
+                        # ComponentDiscoveryService等）はmeta-dataを足す
+                        existing = next(x for x in application
+                                        if (x.tag, x.get(q('name'))) == key)
+                        have = {(m.tag, m.get(q('name'))) for m in existing}
+                        for m in c:
+                            if (m.tag, m.get(q('name'))) not in have:
+                                existing.append(copy.deepcopy(m))
+                                added.append((m.tag, m.get(q('name'))))
 
     ET.indent(tree, '    ')
     tree.write(out_manifest, encoding='utf-8', xml_declaration=True)

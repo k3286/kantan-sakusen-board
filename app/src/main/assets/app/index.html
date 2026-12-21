@@ -34,7 +34,10 @@
     <input id="playName" type="text" maxlength="40" placeholder="作戦の名前（例：速攻）">
     <button id="btnSave" disabled>作戦を保存</button>
   </div>
-  <p class="hint">使い方：①「記録」を押す　②選手やボールを指で動かす　③もう一度押して記録を止める　④「再生」で確認、「動画で送る」でMP4動画にしてLINEなどへ送れます。</p>
+  <div class="roster-row">
+    <button id="btnOcrOpen" type="button">📷 メンバー表を取り込む</button>
+  </div>
+  <p class="hint">使い方：①「記録」を押す　②選手やボールを指で動かす　③もう一度押して記録を止める　④「再生」で確認、「動画で送る」でMP4動画にしてLINEなどへ送れます。選手をタップすると名前と背番号を入れられます。ハーフコートは縦向き（上がゴール）です。</p>
 </section>
 
 <section id="tab-list" class="tab">
@@ -52,6 +55,9 @@
     <p>②もう一度押して記録を止め、「再生」で動きを確認します。</p>
     <p>③「動画で送る」を押すとMP4動画になり、LINEなどへ送れます。</p>
     <p>④名前を付けて「作戦を保存」すると、作戦一覧からいつでも開けます。</p>
+    <p>選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。</p>
+    <p>「メンバー表を取り込む」では、紙のメンバー表を撮影するか写真を選ぶと、名前と背番号を読み取って取り込めます。読み取る範囲を選んでから読み取り、確認画面で直してから登録します。読み取れた分だけ取り込むので、足りないところは手で直してください。認識は端末の中で行い、写真や名前を外へ送ることはありません。</p>
+    <p>ハーフコートは縦向き（上がゴール）で、コートの線はアイコンと同じ実寸比の描き方です。</p>
     <p>「作戦一覧」と「設定」の画面の下には、広告（バナー）が表示されます。ボード画面には表示されません。</p>
     <p>新しいバージョンがあるときは、起動時に画面の上にお知らせが出ます。確認のためバージョン情報だけを取得し、個人情報は送りません。</p>
     <p>分からない場合は、設定の「フィードバックを送る」からどうぞ。</p>
@@ -73,6 +79,75 @@
       <li>「動画で送る」でMP4動画にして送る</li>
     </ol>
     <button id="btnGuideClose" class="primary">はじめる</button>
+  </div>
+</div>
+
+
+<div id="playerEditor" class="modal" hidden>
+  <div class="modal-card">
+    <h2 id="playerEditorTitle">選手</h2>
+    <label class="field">名前<input id="playerName" type="text" maxlength="12" placeholder="例：さくら"></label>
+    <label class="field">背番号<input id="playerNumber" type="text" maxlength="3" inputmode="numeric" placeholder="例：7"></label>
+    <div class="modal-btns">
+      <button id="playerClear" type="button">消す</button>
+      <button id="playerCancel" type="button">キャンセル</button>
+      <button id="playerSave" type="button" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="ocrSource" class="modal" hidden>
+  <div class="modal-card">
+    <h2>メンバー表を取り込む</h2>
+    <p class="modal-note">取り込む先を選んで、紙のメンバー表を撮影するか、写真を選んでください。認識は端末の中で行い、写真や名前を外へ送ることはありません。</p>
+    <div class="team-switch" role="group" aria-label="取り込み先">
+      <button id="ocrTeamBlue" type="button" class="active">味方（青）</button>
+      <button id="ocrTeamRed" type="button">相手（赤）</button>
+    </div>
+    <div class="modal-btns col">
+      <button id="ocrCapture" type="button" class="primary">📷 撮影する</button>
+      <button id="ocrPick" type="button">🖼 写真を選ぶ</button>
+      <button id="ocrSourceCancel" type="button">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div id="ocrCrop" class="modal" hidden>
+  <div class="modal-card wide">
+    <h2>読み取る範囲</h2>
+    <p class="modal-note">枠をドラッグで動かし、右下のつまみで大きさを変えられます。片方のチームの選手表だけを囲むと読み取りやすくなります。</p>
+    <div id="ocrStage"><img id="ocrImg" alt="メンバー表の写真"><div id="ocrRect"><div id="ocrHandle"></div></div></div>
+    <div class="modal-btns">
+      <button id="ocrCropTop" type="button">上半分</button>
+      <button id="ocrCropBottom" type="button">下半分</button>
+      <button id="ocrCropAll" type="button">全体</button>
+    </div>
+    <div class="modal-btns col">
+      <button id="ocrCropRun" type="button" class="primary">この範囲で読み取る</button>
+      <button id="ocrCropFull" type="button">写真全体で読み取る</button>
+      <button id="ocrCropCancel" type="button">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div id="ocrConfirm" class="modal" hidden>
+  <div class="modal-card wide">
+    <h2>読み取り結果の確認</h2>
+    <p class="modal-note">読み取れた分だけ入っています。間違いは直してから登録してください（最大5人）。</p>
+    <div class="team-switch" role="group" aria-label="登録先">
+      <button id="ocrConfirmBlue" type="button" class="active">味方（青）</button>
+      <button id="ocrConfirmRed" type="button">相手（赤）</button>
+    </div>
+    <div id="ocrRows"></div>
+    <button id="ocrAddRow" type="button" class="add-row">＋ 行を足す</button>
+    <div id="ocrRawWrap" hidden>
+      <p class="modal-note">読み取れなかった行（参考）：</p>
+      <pre id="ocrRaw"></pre>
+    </div>
+    <div class="modal-btns">
+      <button id="ocrConfirmCancel" type="button">キャンセル</button>
+      <button id="ocrApply" type="button" class="primary">登録する</button>
+    </div>
   </div>
 </div>
 

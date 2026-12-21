@@ -23,7 +23,8 @@ import java.io.File
  * ボード本体は assets/app/ 以下の HTML/CSS/JS で実装し、
  * WebView ではできないことだけをブリッジで Android 側へ委ねます：
  * 動画書き出し（VideoBridge：MediaCodec で MP4 化して共有シートを開く）、
- * 外部リンク（LinkBridge）、更新案内（UpdateBridge：Playページを開く）。
+ * 外部リンク（LinkBridge）、更新案内（UpdateBridge：Playページを開く）、
+ * メンバー表OCR（OcrBridge：ML Kit日本語・端末内で名前と背番号を読み取る）。
  * 更新確認は JS 側が GitHub Pages の version.json を取得して行います
  * （他アプリと同じ方式）。
  * 作戦データは WebView の localStorage に保存されます。
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private var bannerAd: BannerAd? = null
+    private var ocrBridge: OcrBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +93,9 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(VideoBridge(this, webView), "AndroidVideo")
         webView.addJavascriptInterface(LinkBridge(this), "AndroidLink")
         webView.addJavascriptInterface(UpdateBridge(this), "AndroidUpdate")
+        val ocr = OcrBridge(this, webView)
+        ocrBridge = ocr
+        webView.addJavascriptInterface(ocr, "AndroidOcr")
         // バナー広告（表示切り替えは JS の AndroidAd ブリッジ経由）
         val ad = BannerAd(this, findViewById<FrameLayout>(R.id.adContainer), BANNER_UNIT_ID)
         bannerAd = ad
@@ -117,6 +122,17 @@ class MainActivity : Activity() {
     companion object {
         // AdMob バナー広告ユニット
         private const val BANNER_UNIT_ID = "ca-app-pub-9693378212132122/5032158066"
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OcrBridge.REQUEST_OCR_CAPTURE) {
+            ocrBridge?.handleCaptureResult(resultCode)
+        }
+        if (requestCode == OcrBridge.REQUEST_OCR_PICK) {
+            ocrBridge?.handlePickResult(resultCode, data)
+        }
     }
 
     @Deprecated("Deprecated in Java")

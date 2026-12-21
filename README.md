@@ -4,16 +4,25 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.4（versionCode 5）
-- 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JARを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
+- 現在のバージョン: 1.5（versionCode 6）
+- 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
   （WebViewのCanvas録画はWebMしか作れないため）
 - 広告: Google AdMob のバナー広告を「作戦一覧」と「設定」の画面の下部に表示（ボード画面には表示しません）。デバッグビルドではテスト広告ユニットを使用
 
 ## できること
 
-- ハーフコート／フルコート切替
+- ハーフコート（縦向き・上がゴール）／フルコート切替。コートは実寸比
+  （FIBA 28m×15m）で、木目・白線・ゴールは小さい円と線の記号・
+  破線のフリースローアークなど、アイコンと同じ描き方
 - 味方5人・相手5人・ボールをドラッグ移動
+- 選手をタップして名前・背番号を編集し、コート上に表示
+  （保存した作戦と動画にも入ります。旧版の作戦は座標を変換して開けます）
+- 「メンバー表を取り込む」: 紙のメンバー表を撮影／写真選択し、読み取る
+  範囲を選んでから ML Kit（日本語・端末内で完結）で名前・背番号を
+  読み取り、確認画面で直してから味方（青）／相手（赤）へ登録
+  （スコアシートアプリと同じ仕様。読み取れた分だけ取り込み、
+  読めなかった行は参考表示）
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
@@ -28,8 +37,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v5.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v5.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v6.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v6.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -39,6 +48,7 @@ cd ~/workspace/.render-tools && node tactics-board/test_tactics_board.mjs
 node tactics-board/test_tactics_ads.mjs  # 広告配置テスト
 node tactics-board/test_tactics_update.mjs  # 更新お知らせテスト
 node tactics-board/test_tactics_feedback.mjs  # フィードバックリンク先テスト
+node tactics-board/test_tactics_court_roster.mjs  # 縦向き・選手名・OCR取り込みテスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -52,8 +62,8 @@ node tactics-board/test_tactics_feedback.mjs  # フィードバックリンク�
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  例：v1.4（versionCode 5）を内部テスト／本番に公開したら、
-  `{"versionCode":5,"versionName":"1.4"}` に書き換えてpushします。
-  （いまの `docs/version.json` は内部テスト公開中の v1.4 / versionCode 5 です）
+  例：v1.5（versionCode 6）を内部テスト／本番に公開したら、
+  `{"versionCode":6,"versionName":"1.5"}` に書き換えてpushします。
+  （いまの `docs/version.json` は内部テスト公開中の v1.5 / versionCode 6 です）
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。

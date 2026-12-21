@@ -3,6 +3,8 @@ package jp.k3286.kantansakusenboard
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.DashPathEffect
+import android.graphics.Path
 import android.graphics.RectF
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -12,6 +14,9 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * 記録した動き（フレーム列 JSON）を MP4 動画に書き出す。
@@ -21,23 +26,36 @@ import kotlin.math.min
  * 再描画し、MediaCodec（H.264）+ MediaMuxer で MP4 化する。
  * 描画は JS 側（app.js の draw）と見た目をそろえる。
  *
- * JSON 形式: {"court":"half"|"full","frames":[{"t":ms,"pos":{"b0":[x,y],...}}]}
- * コート座標: ハーフ 100x70（右にリング）、フル 140x70（左右にリング）。
+ * JSON 形式: {"court":"half"|"full","coordVersion":2,
+ *   "frames":[{"t":ms,"pos":{"b0":[x,y],...}}],
+ *   "players":[{"id":"b0","name":"...","number":"7"},...]}
+ * コート座標（実寸比×5）: フル 140x75（左右にゴール）、
+ * ハーフ 75x70 の縦向き（上がゴール）。選手名・背番号も描く。
  */
 object VideoExporter {
 
     private const val FPS = 30
     private const val BIT_RATE = 4_000_000
     private const val MAX_DURATION_MS = 60_000L
-    private const val COURT_H = 70.0
     private const val PLAYER_R = 4.2
 
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
+    private data class PlayerInfo(val name: String, val number: String)
 
     fun export(json: String, outFile: File) {
         val root = JSONObject(json)
         val full = root.optString("court") == "full"
-        val courtW = if (full) 140.0 else 100.0
+        val courtW = if (full) 140.0 else 75.0
+        val courtH = if (full) 75.0 else 70.0
+        val players = HashMap<String, PlayerInfo>()
+        val playersJson = root.optJSONArray("players")
+        if (playersJson != null) {
+            for (i in 0 until playersJson.length()) {
+                val o = playersJson.getJSONObject(i)
+                players[o.optString("id")] =
+                    PlayerInfo(o.optString("name"), o.optString("number"))
+            }
+        }
         val framesJson = root.getJSONArray("frames")
         require(framesJson.length() >= 2) { "記録がありません" }
         val frames = ArrayList<Frame>(framesJson.length())
@@ -57,8 +75,8 @@ object VideoExporter {
         require(durationMs > 0) { "記録が短すぎます" }
 
         // 動画サイズ（偶数ピクセル必須）
-        val width = if (full) 1120 else 960
-        val height = (width * COURT_H / courtW).toInt() / 2 * 2
+        val width = if (full) 1120 else 840
+        val height = (width * courtH / courtW).toInt() / 2 * 2
 
         val format = MediaFormat.createVideoFormat(
             MediaFormat.MIMETYPE_VIDEO_AVC, width, height
@@ -124,7 +142,7 @@ object VideoExporter {
                 val pos = posAt(frames, tMs)
                 val canvas = surface.lockCanvas(null)
                 try {
-                    drawFrame(canvas, width, height, courtW, full, pos)
+                    drawFrame(canvas, width, height, courtW, courtH, full, pos, players)
                 } finally {
                     surface.unlockCanvasAndPost(canvas)
                 }
@@ -167,43 +185,42 @@ object VideoExporter {
     }
 
     private fun drawFrame(
-        canvas: Canvas, width: Int, height: Int, courtW: Double, full: Boolean,
-        pos: Map<String, Pair<Double, Double>>
+        canvas: Canvas, width: Int, height: Int,
+        courtW: Double, courtH: Double, full: Boolean,
+        pos: Map<String, Pair<Double, Double>>,
+        players: Map<String, PlayerInfo>
     ) {
         fun sx(x: Double) = (x / courtW * width).toFloat()
-        fun sy(y: Double) = (y / COURT_H * height).toFloat()
+        fun sy(y: Double) = (y / courtH * height).toFloat()
         fun sr(r: Double) = (r / courtW * width).toFloat()
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // 床
-        paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#d9a05b")
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        // 板目
-        paint.color = Color.argb(90, 160, 105, 45)
-        paint.strokeWidth = max(1f, width / 500f)
-        for (i in 1 until 14) {
-            val y = height * i / 14f
-            canvas.drawLine(0f, y, width.toFloat(), y, paint)
-        }
-        // ライン
+        drawWood(canvas, paint, width, height, full)
+        // ライン（アイコン仕様: 白線・実寸比・破線FTアーク・小さいセンターサークル）
         paint.style = Paint.Style.STROKE
-        paint.color = Color.argb(230, 255, 255, 255)
-        paint.strokeWidth = max(2f, width / 220f)
-        canvas.drawRect(
-            RectF(sx(1.5), sy(1.5), sx(courtW - 1.5), sy(68.5)), paint
-        )
+        paint.color = Color.WHITE
+        paint.strokeWidth = max(2f, sr(0.85))
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawRect(RectF(sx(0.7), sy(0.7), sx(courtW - 0.7), sy(courtH - 0.7)), paint)
+        canvas.drawRect(RectF(sx(3.0), sy(3.0), sx(courtW - 3.0), sy(courtH - 3.0)), paint)
         if (full) {
-            canvas.drawLine(sx(courtW / 2), sy(1.5), sx(courtW / 2), sy(68.5), paint)
-            canvas.drawCircle(sx(courtW / 2), sy(35.0), sr(12.0), paint)
-            drawBasket(canvas, paint, ::sx, ::sy, ::sr, courtW, left = true)
+            canvas.drawLine(sx(courtW / 2), sy(3.0), sx(courtW / 2), sy(courtH - 3), paint)
+            canvas.drawCircle(sx(courtW / 2), sy(courtH / 2), sr(9.0), paint)
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "left")
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "right")
         } else {
-            canvas.drawArc(
-                RectF(sx(1.5 - 12), sy(23.0), sx(1.5 + 12), sy(47.0)),
-                -90f, 180f, false, paint
-            )
+            // 下辺がセンターライン。センターサークルは半円だけ
+            val path = Path()
+            for (i in 0..40) {
+                val a = Math.PI + Math.PI * i / 40
+                val x = sx(courtW / 2 + 9 * cos(a))
+                val y = sy(courtH - 3 + 9 * sin(a))
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            canvas.drawPath(path, paint)
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "top")
         }
-        drawBasket(canvas, paint, ::sx, ::sy, ::sr, courtW, left = false)
 
         // 選手とボール（ボールは最後に描いて上に見せる）
         val ids = pos.keys.sortedWith(compareBy({ it == "ball" }, { it }))
@@ -233,54 +250,159 @@ object VideoExporter {
                 paint.color = Color.WHITE
                 paint.strokeWidth = max(2f, width / 260f)
                 canvas.drawCircle(x, y, pr, paint)
+                val info = players[id]
+                val label = info?.number?.ifBlank { null }
+                    ?: if (id.startsWith("b")) {
+                        (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
+                    } else "D"
                 paint.style = Paint.Style.FILL
+                paint.color = Color.WHITE
                 paint.textAlign = Paint.Align.CENTER
-                paint.textSize = pr * 1.05f
+                paint.textSize = pr * if (label.length > 1) 0.85f else 1.05f
                 paint.isFakeBoldText = true
-                val label = if (id.startsWith("b")) {
-                    (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
-                } else "D"
                 val baseline = y - (paint.descent() + paint.ascent()) / 2
                 canvas.drawText(label, x, baseline, paint)
+                val name = info?.name.orEmpty()
+                if (name.isNotEmpty()) drawName(canvas, paint, name, x, y + pr, width, height, ::sr)
                 paint.isFakeBoldText = false
             }
         }
     }
 
+    private fun drawName(
+        canvas: Canvas, paint: Paint, rawName: String,
+        x: Float, yTop: Float, width: Int, height: Int, sr: (Double) -> Float
+    ) {
+        val name = if (rawName.length > 8) rawName.substring(0, 8) else rawName
+        val fs = max(11f, sr(3.1))
+        paint.textSize = fs
+        paint.isFakeBoldText = true
+        val tw = paint.measureText(name)
+        val pad = fs * 0.35f
+        val bw = tw + pad * 2
+        val bh = fs * 1.35f
+        val bx = (x - bw / 2).coerceIn(2f, max(2f, width - bw - 2))
+        val by = min(yTop + fs * 0.18f, height - bh - 2)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(209, 26, 28, 83)
+        canvas.drawRoundRect(RectF(bx, by, bx + bw, by + bh), bh / 2, bh / 2, paint)
+        paint.color = Color.WHITE
+        paint.textAlign = Paint.Align.CENTER
+        val baseline = by + bh / 2 - (paint.descent() + paint.ascent()) / 2
+        canvas.drawText(name, bx + bw / 2, baseline, paint)
+    }
+
+    /** アイコンの木目: 明るい板に板ごとの濃淡と木目線（板は長手方向） */
+    private fun drawWood(canvas: Canvas, paint: Paint, width: Int, height: Int, full: Boolean) {
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor("#d0a36c")
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        val vertical = !full
+        val band = (if (vertical) width else height) / 13f
+        val tints = intArrayOf(0, -10, 6, -6, 10, -12, 4, -4, 8, -8, 2, -10, 6)
+        for (i in 0 until 13) {
+            val t = tints[i % tints.size]
+            paint.color = Color.rgb(208 + t, 163 + t, 108 + t)
+            if (vertical) {
+                canvas.drawRect(band * i, 0f, band * i + band + 1, height.toFloat(), paint)
+            } else {
+                canvas.drawRect(0f, band * i, width.toFloat(), band * i + band + 1, paint)
+            }
+        }
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.argb(204, 172, 127, 77)
+        paint.strokeWidth = max(1f, width / 500f)
+        for (i in 1 until 13) {
+            if (vertical) {
+                canvas.drawLine(band * i, 0f, band * i, height.toFloat(), paint)
+            } else {
+                canvas.drawLine(0f, band * i, width.toFloat(), band * i, paint)
+            }
+        }
+        var seed = 7L
+        fun rnd(): Double {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            return seed / 2147483648.0
+        }
+        paint.color = Color.argb(140, 188, 141, 88)
+        for (j in 0 until 110) {
+            val a = rnd(); val b = rnd()
+            val len = 0.05 + rnd() * 0.22
+            val drift = (rnd() - 0.5) * 0.01
+            if (vertical) {
+                canvas.drawLine(
+                    (a * width).toFloat(), (b * height).toFloat(),
+                    ((a + drift) * width).toFloat(), ((b + len) * height).toFloat(), paint
+                )
+            } else {
+                canvas.drawLine(
+                    (b * width).toFloat(), (a * height).toFloat(),
+                    ((b + len) * width).toFloat(), ((a + drift) * height).toFloat(), paint
+                )
+            }
+        }
+    }
+
+    /**
+     * ゴールまわりを描く。局所座標 (u,v): u=エンドラインから内側への距離、
+     * v=中心からの横距離（実寸比×5）。side: left/right（フル）・top（ハーフ縦向き）。
+     */
     private fun drawBasket(
         canvas: Canvas, paint: Paint,
         sx: (Double) -> Float, sy: (Double) -> Float, sr: (Double) -> Float,
-        courtW: Double, left: Boolean
+        side: String
     ) {
-        val edge = if (left) 1.5 else courtW - 1.5
-        val dir = if (left) 1.0 else -1.0
+        fun map(u: Double, v: Double): Pair<Double, Double> = when (side) {
+            "left" -> (3 + u) to (37.5 + v)
+            "right" -> (137 - u) to (37.5 + v)
+            else -> (37.5 + v) to (3 + u) // top
+        }
+        fun pathOf(pts: List<Pair<Double, Double>>, dashed: Boolean = false) {
+            val path = Path()
+            pts.forEachIndexed { i, p ->
+                val x = sx(p.first); val y = sy(p.second)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            paint.pathEffect = if (dashed) {
+                DashPathEffect(floatArrayOf(sr(1.6), sr(1.2)), 0f)
+            } else null
+            canvas.drawPath(path, paint)
+            paint.pathEffect = null
+        }
+        fun arc(cu: Double, cv: Double, r: Double, a0: Double, a1: Double) =
+            (0..40).map { i ->
+                val a = a0 + (a1 - a0) * i / 40
+                map(cu + r * cos(a), cv + r * sin(a))
+            }
+
         paint.style = Paint.Style.STROKE
-        paint.color = Color.argb(230, 255, 255, 255)
-        // ペイント
-        val paintLeft = if (left) 1.5 else courtW - 22
-        canvas.drawRect(
-            RectF(sx(paintLeft), sy(23.0), sx(paintLeft + 20.5), sy(47.0)), paint
-        )
-        // フリースローサークル（半円）
-        val ftCx = if (left) 22.0 else courtW - 22
-        canvas.drawArc(
-            RectF(sx(ftCx - 9), sy(26.0), sx(ftCx + 9), sy(44.0)),
-            if (left) -90f else 90f, 180f, false, paint
-        )
-        // 3ポイントライン（簡略：コーナー直線＋円弧）
-        canvas.drawLine(sx(edge), sy(6.0), sx(edge + dir * 10.5), sy(6.0), paint)
-        canvas.drawLine(sx(edge), sy(64.0), sx(edge + dir * 10.5), sy(64.0), paint)
-        val arcCx = edge + dir * 5.5
-        canvas.drawArc(
-            RectF(sx(arcCx - 29.5), sy(35 - 29.5), sx(arcCx + 29.5), sy(35 + 29.5)),
-            if (left) -80f else 100f, 160f, false, paint
-        )
-        // バックボードとリング
         paint.color = Color.WHITE
-        canvas.drawLine(
-            sx(edge + dir * 2), sy(29.0), sx(edge + dir * 2), sy(41.0), paint
-        )
-        paint.color = Color.parseColor("#c2410c")
-        canvas.drawCircle(sx(edge + dir * 5), sy(35.0), sr(2.6), paint)
+        // ペイント（長さ5.8m=29、幅4.9m=24.5）
+        pathOf(listOf(
+            map(0.0, -12.25), map(29.0, -12.25), map(29.0, 12.25),
+            map(0.0, 12.25), map(0.0, -12.25)
+        ))
+        // フリースローサークル r=1.8m=9: 外側は実線、ペイント内は破線
+        pathOf(arc(29.0, 0.0, 9.0, -Math.PI / 2, Math.PI / 2))
+        pathOf(arc(29.0, 0.0, 9.0, Math.PI / 2, Math.PI * 1.5), dashed = true)
+        // 3ポイント（リング中心から6.75m=33.75、コーナーはサイドから0.9m）
+        val hoopU = 7.875
+        val r3 = 33.75
+        val cornerV = 33.0
+        val cornerU = hoopU + sqrt(r3 * r3 - cornerV * cornerV)
+        pathOf(listOf(map(0.0, -cornerV), map(cornerU, -cornerV)))
+        pathOf(listOf(map(0.0, cornerV), map(cornerU, cornerV)))
+        val pts = ArrayList<Pair<Double, Double>>()
+        var v = -cornerV
+        while (v <= cornerV) {
+            pts.add(map(hoopU + sqrt(r3 * r3 - v * v), v))
+            v += 1.5
+        }
+        pathOf(pts)
+        // バックボードとリング（アイコンと同じ線の記号）
+        pathOf(listOf(map(6.0, -4.5), map(6.0, 4.5)))
+        pathOf(listOf(map(6.0, 0.0), map(hoopU, 0.0)))
+        val c = map(hoopU, 0.0)
+        canvas.drawCircle(sx(c.first), sy(c.second), sr(2.25), paint)
     }
 }

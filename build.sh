@@ -19,14 +19,15 @@ BUNDLETOOL="$HOME/tools/dl/bundletool-all-1.17.2.jar"
 PROJ="$HOME/workspace/tactics-board-android"
 SRC="$PROJ/app/src/main"
 WORK="$PROJ/build-work"
-VERSION_CODE=5
-VERSION_NAME="1.4"
+VERSION_CODE=6
+VERSION_NAME="1.5"
 OUT_APK="$PROJ/kantan-sakusen-board-v${VERSION_CODE}.apk"
 OUT_AAB="$PROJ/kantan-sakusen-board-v${VERSION_CODE}.aab"
 KT_SOURCES=(
   "$SRC/java/jp/k3286/kantansakusenboard/MainActivity.kt"
   "$SRC/java/jp/k3286/kantansakusenboard/BannerAd.kt"
   "$SRC/java/jp/k3286/kantansakusenboard/VideoExporter.kt"
+  "$SRC/java/jp/k3286/kantansakusenboard/OcrBridge.kt"
   "$SRC/java/jp/k3286/kantansakusenboard/ShareFileProvider.kt"
 )
 
@@ -41,7 +42,7 @@ ADS_AARS=(
   lifecycle-runtime-2.3.1 lifecycle-service-2.1.0 lifecycle-viewmodel-2.1.0
   loader-1.0.0 play-services-ads-25.5.0 play-services-ads-api-25.5.0
   play-services-ads-identifier-18.0.0 play-services-appset-16.0.1
-  play-services-base-18.0.0 play-services-basement-18.9.0
+  play-services-basement-18.9.0
   play-services-measurement-base-20.1.2
   play-services-measurement-sdk-api-20.1.2 play-services-tasks-18.2.0
   room-runtime-2.2.5 savedstate-1.0.0 sqlite-2.1.0 sqlite-framework-2.1.0
@@ -59,8 +60,23 @@ ADS_JARS=(
   room-common-2.2.5.jar
 )
 
+# メンバー表OCR（ML Kit日本語・モデル同梱版。スコアシートアプリと同じ依存）
+# AARは ~/tools/dl/apkbuild/maven/ の既存物を使う
+OCR_AARS=(
+  common-18.11.0 firebase-components-16.1.0 firebase-encoders-json-17.1.0
+  play-services-mlkit-text-recognition-common-19.1.0
+  play-services-mlkit-text-recognition-japanese-16.0.1
+  text-recognition-bundled-common-17.0.0 text-recognition-japanese-16.0.1
+  transport-api-2.2.1 transport-backend-cct-2.3.3 transport-runtime-2.2.6
+  vision-common-17.3.0 vision-interfaces-16.3.0
+  play-services-base-18.5.0
+)
+OCR_JARS=(
+  firebase-annotations-16.0.0.jar firebase-encoders-16.1.0.jar javax.inject-1.jar
+)
+
 rm -rf "$WORK"
-mkdir -p "$WORK/gen" "$WORK/dex" "$WORK/classes" "$WORK/ads-libs" "$WORK/libres"
+mkdir -p "$WORK/gen" "$WORK/dex" "$WORK/classes" "$WORK/ads-libs" "$WORK/libres" "$WORK/assets"
 
 # 1. AdMob 依存 AAR の展開とライブラリリソースのコンパイル
 LIB_JARS=()
@@ -78,6 +94,25 @@ done
 for jar in "${ADS_JARS[@]}"; do
   LIB_JARS+=("$ADS_MAVEN/$jar")
 done
+# OCR依存AARの展開（マニフェスト統合・リソース・クラスパスは広告と同じ経路）
+for aar in "${OCR_AARS[@]}"; do
+  mkdir -p "$WORK/ads-libs/$aar"
+  (cd "$WORK/ads-libs/$aar" && unzip -q "$APKBUILD/maven/$aar.aar")
+  LIB_JARS+=("$WORK/ads-libs/$aar/classes.jar")
+  if [ -d "$WORK/ads-libs/$aar/res" ]; then
+    "$BT/aapt2" compile --dir "$WORK/ads-libs/$aar/res" \
+      -o "$WORK/libres/libres_$aar.zip"
+    LIB_RES+=("$WORK/libres/libres_$aar.zip")
+  fi
+done
+for jar in "${OCR_JARS[@]}"; do
+  LIB_JARS+=("$APKBUILD/maven/$jar")
+done
+# assets staging: アプリのassets＋OCRモデル（text-recognition-japanese AAR内）
+cp -r "$SRC/assets/." "$WORK/assets/"
+if [ -d "$WORK/ads-libs/text-recognition-japanese-16.0.1/assets" ]; then
+  cp -r "$WORK/ads-libs/text-recognition-japanese-16.0.1/assets/." "$WORK/assets/"
+fi
 
 # 2. マニフェスト統合（権限・queries・application 配下＋pkgs 生成）
 python3 "$PROJ/tools/prepare_ads.py" "$SRC/AndroidManifest.xml" \
@@ -89,7 +124,7 @@ LINK_ARGS=(
   --manifest "$WORK/merged_manifest.xml"
   --extra-packages "$EXTRA_PACKAGES"
   -I "$ANDROID_JAR"
-  -A "$SRC/assets"
+  -A "$WORK/assets"
   --min-sdk-version 26
   --target-sdk-version 36
   --version-code "$VERSION_CODE"
@@ -130,6 +165,10 @@ java -cp "$HOME/tools/gradle-8.9/lib/kotlin-compiler-embeddable-1.9.23.jar:$APKB
 #    （展開して zip -r し直すと resources.arsc が圧縮されてインストール不可）
 cp "$WORK/base.apk" "$WORK/pkg.apk"
 (cd "$WORK/dex" && zip -q "$WORK/pkg.apk" classes*.dex)
+# ML Kit OCRのネイティブライブラリ（lib/<abi>/*.so）をルート配下に追加
+mkdir -p "$WORK/lib"
+cp -r "$WORK/ads-libs/text-recognition-bundled-common-17.0.0/jni/." "$WORK/lib/"
+(cd "$WORK" && zip -q -r "$WORK/pkg.apk" lib)
 
 # 9. zipalign + デバッグ署名
 rm -f "$WORK/aligned.apk"
@@ -148,6 +187,8 @@ rm -rf "$WORK/module"
 mkdir -p "$WORK/module/manifest" "$WORK/module/dex"
 (cd "$WORK/module" && unzip -q "$WORK/proto.zip" && mv AndroidManifest.xml manifest/)
 cp "$WORK"/dex/classes*.dex "$WORK/module/dex/"
+mkdir -p "$WORK/module/lib"
+cp -r "$WORK/lib/." "$WORK/module/lib/"
 rm -f "$WORK/base_module.zip" "$WORK/unsigned.aab"
 (cd "$WORK/module" && zip -q -r "$WORK/base_module.zip" .)
 java -jar "$BUNDLETOOL" build-bundle \
@@ -164,12 +205,14 @@ echo "BUILT APK: $OUT_APK"
 echo "BUILT AAB: $OUT_AAB"
 "$BT/aapt2" dump badging "$OUT_APK" > "$WORK/badging.txt"; head -n 5 "$WORK/badging.txt"
 grep -E "^uses-permission" "$WORK/badging.txt" || true
-unzip -l "$OUT_APK" | grep -E "classes.*dex|resources.arsc|AndroidManifest"
+unzip -l "$OUT_APK" > "$WORK/apk-entries.txt"
+grep -E "classes.*dex|resources.arsc|AndroidManifest|libmlkit" "$WORK/apk-entries.txt"
+grep -c "mlkit-google-ocr-models" "$WORK/apk-entries.txt"
 unzip -lv "$OUT_APK" | grep -E "resources.arsc|classes.*dex"
 "$BT/zipalign" -c -v 4 "$OUT_APK" > "$WORK/zipalign.txt"; tail -n 2 "$WORK/zipalign.txt"
 "$BT/apksigner" verify --verbose "$OUT_APK" > "$WORK/apksigner.txt"; head -n 5 "$WORK/apksigner.txt"
 # 広告ブリッジと広告ユニットIDが dex に入っているか（APP_DEV_CHECKS 教訓）
-for s in AndroidAd setBannerVisible ca-app-pub-9693378212132122/5032158066 AndroidUpdate openStorePage; do
+for s in AndroidAd setBannerVisible ca-app-pub-9693378212132122/5032158066 AndroidUpdate openStorePage AndroidOcr recognizeRegion; do
   if grep -a -q "$s" "$WORK"/dex/classes*.dex; then
     echo "dex contains: $s"
   else
