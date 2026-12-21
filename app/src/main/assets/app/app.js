@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.12";
-  var APP_VERSION_CODE = 13;
+  var APP_VERSION = "1.13";
+  var APP_VERSION_CODE = 14;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";

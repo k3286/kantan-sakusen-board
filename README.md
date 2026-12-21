@@ -4,8 +4,8 @@
 再生したり、MP4動画にしてLINEなどへ送ったりできます。
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.12（versionCode 13）
-- アイコン: 木目フルコート＋中央の再生ボタン（人・破線・ボールなし。
+- 現在のバージョン: 1.13（versionCode 14）
+- アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン（案16。人・破線・ボールなし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
@@ -50,8 +50,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v13.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v13.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v14.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v14.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -82,7 +82,7 @@ node tactics-board/test_tactics_ball_follow.mjs  # ボール追従テスト
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  v1.12（versionCode 13）の内部テスト公開後（2026-12-21）、
-  `{"versionCode":13,"versionName":"1.12"}` に上げ済みです。
+  現在は v1.13（versionCode 14）内部テスト公開後（2026-12-21）の
+  `{"versionCode":14,"versionName":"1.13"}` です。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
