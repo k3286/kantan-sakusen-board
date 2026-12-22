@@ -1,0 +1,34 @@
+name: unpack-png-v2
+on:
+  push:
+    paths:
+      - tactics-png-v2.zip
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -o tactics-png-v2.zip
+          rm -rf __MACOSX
+          test -f docs/images/icon.png
+          test -f docs/images/screenshot-half.png
+          test -f docs/images/screenshot-full.png
+          test -f docs/images/screenshot-member.png
+          test -f docs/images/screenshot-settings.png
+          test -f docs/images/screenshot-guide.png
+          test -f docs/images/screenshot-member-many.png
+          test -f store-assets/screenshot-1-half.png
+          test -f store-assets/screenshot-2-full.png
+          test -f store-assets/screenshot-3-member.png
+          test -f store-assets/screenshot-4-settings.png
+          test -f store-assets/screenshot-5-guide.png
+          rm tactics-png-v2.zip .github/workflows/unpack-png-v2.yml
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A docs/images store-assets tactics-png-v2.zip .github/workflows/unpack-png-v2.yml
+          git status --short
+          git commit -m "PNG v2を反映（docs/images・store-assetsスクリーンショット5枚）"
+          git push
