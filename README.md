@@ -21,7 +21,7 @@
 | メンバーを増やした画面 | 設定（テーマ・背景） |
 |---|---|
 | <img src="docs/images/screenshot-member-many.png" width="240" alt="人数を増やしたメンバー入力の画面"> | <img src="docs/images/screenshot-settings.png" width="240" alt="設定画面"> |
-| 人数に上限はなく、表示する選手を選べます | テーマカラー（柄つき）や背景の色・写真を選べます |
+| 人数に上限はなく、表示する選手を選べます | テーマカラー（画面の外枠の柄）や背景（枠の中の色・写真）を、両方同時に選べます |
 
 ## 基本の流れ
 
@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.18（versionCode 19）
+- 現在のバージョン: 1.19（versionCode 20）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン（案16。人・破線・ボールなし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -87,9 +87,11 @@
 - 記録（最大60秒）→ 再生
 - 「動画で送る」でMP4動画を作成し、共有シートから送信
 - 作戦の保存・一覧（名前付け、日付は yyyy/mm/dd）
-- 設定はスコアシートアプリと同じ並び・文言で、テーマカラー（柄つき8種類：
+- 設定は、テーマカラー（画面全体の外枠の柄つき8種類：
   麻の葉・市松・七宝・亀甲・ストライプ・ドット・アーガイル・シェブロン）、
-  画面・背景（色・写真＋黒かぶせ。写真は AndroidBg ブリッジで選び端末内保存）、
+  背景（外枠の内側の色・写真＋黒かぶせ。写真は AndroidBg ブリッジで選び端末内保存）。
+  テーマと背景は両方同時に効き、同時に保存されます。外枠の分は余白を詰めて
+  吸収するので、コートの表示サイズは従来と同じです。
   アプリ情報（バージョン表・使い方（ヘルプ）外ページリンク・プライバシーポリシー・
   フィードバック・更新を確認する）の順です。使い方は GitHub Pages の
   `docs/help.html`（https://k3286.github.io/kantan-sakusen-board/help.html）です
@@ -104,8 +106,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v19.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v19.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v20.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v20.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -128,6 +130,7 @@ node tactics-board/test_tactics_version_table.mjs  # バージョン表示（表
 node tactics-board/test_tactics_full_court_bigger.mjs  # フルコート拡大・初期背番号4からテスト
 node tactics-board/test_tactics_unlimited_members.mjs  # メンバー人数上限なし・初期表示5人テスト
 node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ選手15%拡大テスト
+node tactics-board/test_tactics_frame_bg_v119.mjs  # 外枠テーマ＋枠の中背景（同時適用・移行・コート実寸）テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -145,5 +148,7 @@ node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ�
   `{"versionCode":18,"versionName":"1.17"}` です。
   v1.18（versionCode 19、初回案内削除）は審査中で、本番公開後に
   `{"versionCode":19,"versionName":"1.18"}` へ上げて読み戻し確認します。
+  v1.19（versionCode 20、外枠テーマ＋枠の中背景）も本番公開後に
+  `{"versionCode":20,"versionName":"1.19"}` へ上げます。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。

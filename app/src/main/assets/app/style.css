@@ -20,12 +20,29 @@
   --input-h: 46px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: #14163f; }
 body {
   margin: 0;
   font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  background: linear-gradient(180deg, var(--navy) 0, #14163f 100%);
+  /* テーマカラーは画面全体の外枠（額縁）。枠は12pxとし、ボード画面の左右
+     余白を詰めて吸収するため、コートの表示幅は従来と同じになる。 */
+  background-color: var(--navy);
+  padding: 12px;
   color: #fff;
   min-height: 100vh;
+}
+/* 背景は外枠の内側全体。色・写真は JS がここへ適用する */
+#screen {
+  background: linear-gradient(180deg, var(--navy) 0, #14163f 100%);
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 2px rgba(255,255,255,.55),
+    inset 0 0 0 1px rgba(0,0,0,.25),
+    0 10px 28px rgba(0,0,0,.45);
+  overflow: hidden;
+  padding-bottom: 6px;
+  min-height: calc(100vh - 24px);
+  min-height: calc(100dvh - 24px);
 }
 button { font-family: inherit; }
 button:disabled { opacity: .45; cursor: default; }
@@ -59,6 +76,11 @@ h2 { font-size: 17px; margin: 4px 0 12px; }
 }
 #tabs button.active { background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 .tab { display: none; padding: 14px 12px 28px; }
+#tab-board { padding-left: 0; padding-right: 0; }
+#tab-board .court-switch, #tab-board #status, #tab-board .buttons,
+#tab-board .save-row, #tab-board .roster-row, #tab-board .hint {
+  margin-left: 12px; margin-right: 12px;
+}
 .tab.active { display: block; }
 .tab > h2 {
   display: flex; align-items: center; gap: 8px; margin: 2px 2px 14px;
@@ -97,8 +119,8 @@ canvas {
 }
 .save-row { display: flex; gap: var(--gap); padding: 0 0 var(--gap); }
 .save-row input {
-  flex: 1; min-width: 0; height: var(--btn-h); padding: 0 14px;
-  font-size: 16px; border: 2px solid transparent; border-radius: var(--radius);
+  flex: 1; min-width: 0; height: var(--btn-h); padding: 0 10px;
+  font-size: 14px; border: 2px solid transparent; border-radius: var(--radius);
 }
 .save-row button {
   flex: none; height: var(--btn-h); padding: 0 16px;
@@ -107,8 +129,8 @@ canvas {
 }
 .roster-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); padding: 0 0 4px; }
 .roster-row button {
-  min-height: var(--btn-h); padding: 8px 4px;
-  font-size: 15px; font-weight: 700; border: 2px solid rgba(255,255,255,.75);
+  min-height: var(--btn-h); padding: 8px 2px;
+  font-size: 13.5px; font-weight: 700; border: 2px solid rgba(255,255,255,.75);
   border-radius: var(--radius); background: rgba(255,255,255,.08); color: #fff;
   cursor: pointer; white-space: nowrap;
 }
@@ -369,7 +391,7 @@ button.info-link { cursor: pointer; font-family: inherit; }
   #memberEditor .modal-btns button { min-height:34px; }
 }
 
-/* 設定：テーマカラー（柄つき。スコアシートアプリと同じ柄）・背景カスタマイズ */
+/* 設定：テーマカラー（画面の外枠・柄つき）・背景（枠の中） */
 [data-theme="asanoha"] { --theme-base:#165e83; --theme-img:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2256%22 height=%2296%22 viewBox=%220 0 56 96%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Cpath d=%22M28 0 L56 32 L28 64 L0 32 Z%22/%3E%3Cpath d=%22M28 0 L28 64 M0 32 L56 32 M28 32 L56 0 M28 32 L0 0 M28 32 L56 64 M28 32 L0 64%22/%3E%3Cpath d=%22M28 64 L56 96 M28 64 L0 96 M28 64 L28 96%22/%3E%3C/g%3E%3C/svg%3E'); --theme-size:28px 48px; }
 [data-theme="ichimatsu"] { --theme-base:#eb471f; --theme-img:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2236%22 height=%2236%22%3E%3Cg fill=%22%23ffffff%22 fill-opacity=%220.16%22%3E%3Crect width=%2218%22 height=%2218%22/%3E%3Crect x=%2218%22 y=%2218%22 width=%2218%22 height=%2218%22/%3E%3C/g%3E%3C/svg%3E'); --theme-size:18px 18px; }
 [data-theme="shippou"] { --theme-base:#6b4c8c; --theme-img:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244%22 height=%2244%22%3E%3Cg fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.30%22%3E%3Ccircle cx=%220%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%220%22 r=%2222%22/%3E%3Ccircle cx=%220%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2244%22 cy=%2244%22 r=%2222%22/%3E%3Ccircle cx=%2222%22 cy=%2222%22 r=%2222%22/%3E%3C/g%3E%3C/svg%3E'); --theme-size:22px 22px; }
@@ -379,6 +401,7 @@ button.info-link { cursor: pointer; font-family: inherit; }
 [data-theme="argyle"] { --theme-base:#7b2230; --theme-img:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2252%22 height=%2252%22%3E%3Cg%3E%3Cpath d=%22M26 2 L50 26 L26 50 L2 26 Z%22 fill=%22%23ffffff%22 fill-opacity=%220.13%22/%3E%3Cpath d=%22M0 0 L52 52 M52 0 L0 52%22 stroke=%22%23ffffff%22 stroke-opacity=%220.28%22 stroke-width=%221.6%22 stroke-dasharray=%225 4%22/%3E%3C/g%3E%3C/svg%3E'); --theme-size:26px 26px; }
 [data-theme="chevron"] { --theme-base:#00796b; --theme-img:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2228%22 height=%2214%22%3E%3Cpath d=%22M0 14 L14 2 L28 14%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-opacity=%220.32%22 stroke-width=%223%22/%3E%3C/svg%3E'); --theme-size:14px 8px; }
 body[data-theme] { background-color:var(--theme-base); background-image:var(--theme-img); background-size:var(--theme-size); }
+.theme-swatch[data-theme="default"] { background-color:var(--navy); background-image:none; }
 .theme-swatches, .bg-swatches { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 .theme-swatch, .bg-swatch {
   border:2px solid rgba(255,255,255,.45); border-radius:10px; padding:10px 6px;
@@ -398,3 +421,39 @@ body[data-theme] { background-color:var(--theme-base); background-image:var(--th
 .settings-hint { padding:0 2px 10px; font-size:13px; color:#c9ccf5; line-height:1.7; margin:0; }
 #tab-settings > h2 { margin-top:18px; }
 #tab-settings > h2:first-child { margin-top:2px; }
+
+/* 設定：外枠／枠の中の役割表示とミニプレビュー */
+.grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px; }
+.grid3 .theme-swatch, .grid3 .bg-swatch { min-width:0; width:100%; position:relative; }
+.theme-swatch.selected::after, .bg-swatch.selected::after {
+  content:"✓"; position:absolute; top:-7px; right:-5px; width:22px; height:22px;
+  background:var(--orange); color:#fff; border-radius:50%;
+  font-size:14px; font-weight:900; line-height:22px; text-align:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+}
+.role-h { display:flex; align-items:center; gap:8px; }
+.role-chip {
+  font-size:12px; font-weight:900; color:#fff; background:var(--orange);
+  padding:4px 10px; border-radius:999px; white-space:nowrap;
+}
+.pv4 {
+  border-radius:16px; padding:10px; margin-bottom:14px;
+  background-color:var(--navy);
+  box-shadow:0 6px 18px rgba(0,0,0,.35);
+}
+.pv4[data-theme] { background-color:var(--theme-base); background-image:var(--theme-img); background-size:var(--theme-size); }
+.pv4-inner {
+  background:linear-gradient(180deg, var(--navy), #14163f);
+  border-radius:10px; padding:10px 12px 12px;
+  box-shadow:0 0 0 2px rgba(255,255,255,.55);
+}
+.pv4-title { font-size:14px; font-weight:900; }
+.pv4-tabs { display:flex; gap:4px; margin-top:8px; padding:3px; background:rgba(255,255,255,.16); border-radius:10px; }
+.pv4-tabs span { flex:1; text-align:center; font-size:12px; font-weight:700; color:#d9f2e2; padding:6px 0; border-radius:8px; }
+.pv4-tabs span.on { background:#fff; color:var(--ink); }
+.pv4-card {
+  margin-top:10px; height:44px; background:#fff; border-radius:10px;
+  color:var(--ink); font-size:12px; font-weight:700;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:0 4px 14px rgba(0,0,0,.3);
+}

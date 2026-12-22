@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.18";
-  var APP_VERSION_CODE = 19;
+  var APP_VERSION = "1.19";
+  var APP_VERSION_CODE = 20;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
@@ -1576,13 +1576,20 @@
     b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
   });
 
-  // ---- 設定：テーマカラー（柄つき）と背景カスタマイズ ----
-  /* スコアシートアプリと同じ柄・同じ考え方。変えるのは一番後ろの背景だけ。
-     テーマ（柄）と背景（色・写真）はどちらか一方を最後に選んだ方が効く。
-     設定は端末内（localStorage）にだけ保存する。写真は外へ送らない。 */
+  // ---- 設定：テーマカラー（画面の外枠）と背景（枠の中） ----
+  /* 役割分担: テーマカラー（柄つき）は画面全体を囲む外枠、背景（色・写真）は
+     外枠の内側全体。両方同時に効き、同時に保存・復元する。
+     保存キーは従来の2つのままなので、旧版でテーマだけ／背景だけ選んでいた
+     人は「外枠=その柄・中=デフォルト」「外枠=デフォルト・中=その背景」
+     としてそのまま引き継がれる。写真は端末内だけに保存し外へ送らない。 */
   var THEME_KEY = "kantan-sakusen-theme-v1";
   var BG_KEY = "kantan-sakusen-bg-v1";
   var THEME_NAMES = ["asanoha","ichimatsu","shippou","kikkou","stripe","dot","argyle","chevron"];
+  var THEME_LABELS = {asanoha:"麻の葉", ichimatsu:"市松", shippou:"七宝",
+    kikkou:"亀甲", stripe:"ストライプ", dot:"ドット", argyle:"アーガイル",
+    chevron:"シェブロン"};
+  var BG_LABELS = {"#111827":"黒", "#14532d":"緑", "#7f1d1d":"赤",
+    "#713f12":"茶", "#334155":"グレー", "#581c87":"紫", "#831843":"ピンク"};
   var themeName = "";
   try {
     var themeRaw = localStorage.getItem(THEME_KEY);
@@ -1597,62 +1604,73 @@
         overlay:Math.min(85, Math.max(40, Number(bgParsed.overlay) || 65))};
     }
   } catch(e){}
+  function saveTheme(){ try { localStorage.setItem(THEME_KEY, themeName); } catch(e){} }
   function saveBgSetting(){
     try { localStorage.setItem(BG_KEY, JSON.stringify(bgSetting)); } catch(e){}
+  }
+  function bgLabel(){
+    if(bgSetting.kind === "image") return "写真";
+    if(bgSetting.kind === "color") return BG_LABELS[bgSetting.color] || "色";
+    return "デフォルト";
+  }
+  /* 枠の中（#screen と設定プレビューの内側）へ背景を適用する */
+  function paintInner(el){
+    if(!el) return;
+    el.style.backgroundImage = ""; el.style.backgroundColor = "";
+    el.style.backgroundSize = ""; el.style.backgroundPosition = "";
+    el.style.backgroundRepeat = "";
+    if(bgSetting.kind === "color" && bgSetting.color){
+      el.style.backgroundColor = bgSetting.color;
+      el.style.backgroundImage = "none";
+    } else if(bgSetting.kind === "image" && bgSetting.data){
+      var a = bgSetting.overlay / 100;
+      el.style.backgroundColor = "#1a1c53";
+      el.style.backgroundImage = "linear-gradient(rgba(10,11,40," + a + "), rgba(10,11,40," + a + ")), url(\"" + bgSetting.data + "\")";
+      el.style.backgroundSize = "cover";
+      el.style.backgroundPosition = "center center";
+      el.style.backgroundRepeat = "no-repeat";
+    }
   }
   function applyAppearance(){
     var b = document.body;
     if(themeName) b.setAttribute("data-theme", themeName);
     else b.removeAttribute("data-theme");
-    b.style.backgroundImage = ""; b.style.backgroundColor = "";
-    b.style.backgroundSize = ""; b.style.backgroundPosition = "";
-    b.style.backgroundRepeat = ""; b.style.backgroundAttachment = "";
-    if(bgSetting.kind === "color" && bgSetting.color){
-      b.style.backgroundColor = bgSetting.color;
-    } else if(bgSetting.kind === "image" && bgSetting.data){
-      var a = bgSetting.overlay / 100;
-      b.style.backgroundColor = "#1a1c53";
-      b.style.backgroundImage = "linear-gradient(rgba(10,11,40," + a + "), rgba(10,11,40," + a + ")), url(\"" + bgSetting.data + "\")";
-      b.style.backgroundSize = "cover";
-      b.style.backgroundPosition = "center center";
-      b.style.backgroundRepeat = "no-repeat";
-      b.style.backgroundAttachment = "fixed";
+    paintInner($("screen"));
+    var pv = $("pvFrame");
+    if(pv){
+      if(themeName) pv.setAttribute("data-theme", themeName);
+      else pv.removeAttribute("data-theme");
     }
+    paintInner($("pvInner"));
     document.querySelectorAll(".theme-swatch").forEach(function(sw){
       var v = sw.getAttribute("data-theme");
       sw.classList.toggle("selected",
-        bgSetting.kind === "default" &&
-        ((themeName === "" && v === "default") || v === themeName));
+        (themeName === "" && v === "default") || v === themeName);
     });
     document.querySelectorAll(".bg-swatch").forEach(function(sw){
       var v = sw.getAttribute("data-bg");
       sw.classList.toggle("selected",
-        (bgSetting.kind === "default" && !themeName && v === "default") ||
+        (bgSetting.kind === "default" && v === "default") ||
         (bgSetting.kind === "color" && v === bgSetting.color));
     });
     var ov = $("bgOverlay"); if(ov) ov.value = bgSetting.overlay;
     var ovv = $("bgOverlayVal"); if(ovv) ovv.textContent = bgSetting.overlay + "%";
     var st = $("bgStatus");
-    if(st) st.textContent = "現在の背景：" + (bgSetting.kind === "image"
-      ? "写真（黒かぶせ " + bgSetting.overlay + "%）"
-      : bgSetting.kind === "color" ? "色（" + bgSetting.color + "）"
-      : themeName ? "テーマカラー" : "デフォルト");
+    if(st) st.textContent = "いまの組み合わせ：外枠は「" +
+      (themeName ? THEME_LABELS[themeName] : "デフォルト") +
+      "」、枠の中は「" + bgLabel() + "」です。";
   }
   $("themeSwatches").addEventListener("click", function(ev){
     var btn = ev.target.closest ? ev.target.closest(".theme-swatch") : null;
     if(!btn) return;
     var v = btn.getAttribute("data-theme");
     themeName = THEME_NAMES.indexOf(v) >= 0 ? v : "";
-    bgSetting = {kind:"default", color:"", data:"", overlay:bgSetting.overlay || 65};
-    try { localStorage.setItem(THEME_KEY, themeName); } catch(e){}
-    saveBgSetting(); applyAppearance();
+    saveTheme(); applyAppearance();
   });
   $("bgSwatches").addEventListener("click", function(ev){
     var btn = ev.target.closest ? ev.target.closest(".bg-swatch") : null;
     if(!btn) return;
     var v = btn.getAttribute("data-bg");
-    themeName = "";
-    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
     bgSetting = v === "default"
       ? {kind:"default", color:"", data:"", overlay:bgSetting.overlay || 65}
       : {kind:"color", color:v, data:"", overlay:bgSetting.overlay || 65};
@@ -1667,8 +1685,6 @@
   window.__bgPicked = function(dataUrl){
     setBgBusy(false);
     if(!dataUrl) return;
-    themeName = "";
-    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
     bgSetting = {kind:"image", color:"", data:dataUrl, overlay:bgSetting.overlay || 65};
     saveBgSetting(); applyAppearance();
   };
@@ -1704,8 +1720,6 @@
     img.src = url;
   });
   $("btnBgReset").addEventListener("click", function(){
-    themeName = "";
-    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
     bgSetting = {kind:"default", color:"", data:"", overlay:65};
     saveBgSetting(); applyAppearance();
   });
@@ -1798,7 +1812,7 @@
     bar.appendChild(msg);
     bar.appendChild(btn);
     bar.appendChild(close);
-    if(document.body) document.body.insertBefore(bar, document.body.firstChild);
+    var scr = $("screen"); if(scr) scr.insertBefore(bar, scr.firstChild);
   }
   window.__update = {checkForUpdate:checkForUpdate, showUpdateBanner:showUpdateBanner,
     UPDATE_INFO_URL:UPDATE_INFO_URL, UPDATE_DISMISS_KEY:UPDATE_DISMISS_KEY};
