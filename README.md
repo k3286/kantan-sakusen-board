@@ -1,7 +1,35 @@
 # かんたん作戦ボード
 
-バスケットボールの作戦ボードアプリ。選手を指で動かして動きを記録し、
-再生したり、MP4動画にしてLINEなどへ送ったりできます。
+<p align="center"><img src="docs/images/icon.png" width="128" alt="かんたん作戦ボードのアイコン"></p>
+
+バスケットボールの作戦ボードアプリです。選手とボールを指で動かして動きを記録し、
+その場で再生して確認したり、MP4動画にしてLINEなどへ送ったりできます。
+紙の作戦ボードでは伝えにくい「誰が・どこへ・どの順番で動くか」を、
+動きそのもので見せられます。
+
+- Google Play: https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard
+- 使い方: https://k3286.github.io/kantan-sakusen-board/help.html
+- プライバシーポリシー: https://k3286.github.io/kantan-sakusen-board/privacy-policy.html
+
+## 画面
+
+| ハーフコート | フルコート | メンバー入力 |
+|---|---|---|
+| <img src="docs/images/screenshot-half.png" width="240" alt="ハーフコート画面"> | <img src="docs/images/screenshot-full.png" width="240" alt="フルコート画面"> | <img src="docs/images/screenshot-member.png" width="240" alt="メンバー入力画面"> |
+| 縦向き・上がゴール。選手とボールをドラッグして動かします | 左右にゴール。見やすいよう上下を少し広げて表示します | 名前・背番号・表示／非表示をまとめて設定。人数に上限はありません |
+
+| 初回案内 | 設定（テーマ・背景） |
+|---|---|
+| <img src="docs/images/screenshot-guide.png" width="240" alt="初回案内画面"> | <img src="docs/images/screenshot-settings.png" width="240" alt="設定画面"> |
+| 初めて開いたときだけ、自動で動く案内を表示します | テーマカラー（柄つき）や背景の色・写真を選べます |
+
+## 基本の流れ
+
+1. **選手を動かす** — 味方（青）・相手（赤）・ボールをドラッグで移動
+2. **記録する** — 「記録」を押して動かし、もう一度押して止める（最大60秒）
+3. **再生で確認する** — 「再生」で記録した動きを確認
+4. **動画で送る** — 「動画で送る」でMP4動画になり、LINEなどへ送信
+5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
 - 現在のバージョン: 1.16（versionCode 17）
