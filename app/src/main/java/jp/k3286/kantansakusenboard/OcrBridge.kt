@@ -473,7 +473,7 @@ class OcrBridge(
 }
 
 /** 画像を長い辺 maxSide 以下に縮小して読み込む（EXIFの向きも反映）。失敗時は null。 */
-private fun decodeImageDownscaled(context: Context, uri: Uri, maxSide: Int): Bitmap? {
+fun decodeImageDownscaled(context: Context, uri: Uri, maxSide: Int): Bitmap? {
     return try {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

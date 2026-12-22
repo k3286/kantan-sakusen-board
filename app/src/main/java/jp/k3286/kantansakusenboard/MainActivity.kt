@@ -2,8 +2,11 @@ package jp.k3286.kantansakusenboard
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Base64
 import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
@@ -24,7 +27,8 @@ import java.io.File
  * WebView ではできないことだけをブリッジで Android 側へ委ねます：
  * 動画書き出し（VideoBridge：MediaCodec で MP4 化して共有シートを開く）、
  * 外部リンク（LinkBridge）、更新案内（UpdateBridge：Playページを開く）、
- * メンバー表OCR（OcrBridge：ML Kit日本語・端末内で名前と背番号を読み取る）。
+ * メンバー表OCR（OcrBridge：ML Kit日本語・端末内で名前と背番号を読み取る）、
+ * 背景写真（BgBridge：写真を選んで縮小しJSへ返す。写真は端末の外へ出ない）。
  * 更新確認は JS 側が GitHub Pages の version.json を取得して行います
  * （他アプリと同じ方式）。
  * 作戦データは WebView の localStorage に保存されます。
@@ -36,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var bannerAd: BannerAd? = null
     private var ocrBridge: OcrBridge? = null
+    private var bgBridge: BgBridge? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +101,9 @@ class MainActivity : Activity() {
         val ocr = OcrBridge(this, webView)
         ocrBridge = ocr
         webView.addJavascriptInterface(ocr, "AndroidOcr")
+        val bg = BgBridge(this, webView)
+        bgBridge = bg
+        webView.addJavascriptInterface(bg, "AndroidBg")
         // バナー広告（表示切り替えは JS の AndroidAd ブリッジ経由）
         val ad = BannerAd(this, findViewById<FrameLayout>(R.id.adContainer), BANNER_UNIT_ID)
         bannerAd = ad
@@ -132,6 +140,9 @@ class MainActivity : Activity() {
         }
         if (requestCode == OcrBridge.REQUEST_OCR_PICK) {
             ocrBridge?.handlePickResult(resultCode, data)
+        }
+        if (requestCode == BgBridge.REQUEST_PICK_BG) {
+            bgBridge?.handlePickResult(resultCode, data)
         }
     }
 
@@ -223,6 +234,69 @@ class MainActivity : Activity() {
                 "https://play.google.com/store/apps/details?id=" + activity.packageName,
                 showError = false
             )
+        }
+    }
+
+    /**
+     * JavaScript 側の window.AndroidBg.pickImage() から呼ばれ、写真を1枚選ばせて、
+     * 背景用に縮小した JPEG を data URL として window.__bgPicked へ返します
+     * （スコアシートアプリと同じ方式）。選んだ写真は端末の外へ出ません。
+     */
+    class BgBridge(
+        private val context: Context,
+        private val webView: WebView
+    ) {
+        companion object {
+            const val REQUEST_PICK_BG = 1006 // OCR（1003/1004）と衝突しない値
+        }
+
+        @JavascriptInterface
+        fun pickImage() {
+            val activity = context as? Activity ?: return
+            activity.runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                }
+                try {
+                    activity.startActivityForResult(intent, REQUEST_PICK_BG)
+                } catch (e: Exception) {
+                    notifyPicked("")
+                }
+            }
+        }
+
+        fun handlePickResult(resultCode: Int, data: Intent?) {
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                notifyPicked("") // キャンセルも知らせる（JS側の処理中表示を終わらせる）
+                return
+            }
+            Thread {
+                var dataUrl: String? = null
+                try {
+                    val bitmap = decodeImageDownscaled(context, uri, 1280)
+                    if (bitmap != null) {
+                        val baos = java.io.ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                        dataUrl = "data:image/jpeg;base64," +
+                            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    }
+                } catch (e: Exception) {
+                    dataUrl = null
+                }
+                notifyPicked(dataUrl ?: "")
+            }.start()
+        }
+
+        private fun notifyPicked(dataUrl: String) {
+            val activity = context as? Activity ?: return
+            activity.runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.__bgPicked && window.__bgPicked(" +
+                        JSONObject.quote(dataUrl) + ")", null
+                )
+            }
         }
     }
 

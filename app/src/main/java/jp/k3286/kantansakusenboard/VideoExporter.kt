@@ -28,11 +28,13 @@ import kotlin.math.sqrt
  *
  * JSON 形式: {"court":"half"|"full","coordVersion":2,
  *   "frames":[{"t":ms,"pos":{"b0":[x,y],...}}],
- *   "players":[{"id":"b0","name":"...","number":"7"},...],"showName":true}
+ *   "players":[{"id":"b0","name":"...","number":"7","hidden":false,
+ *   "benchScale":0.72},...],"showName":true}
  * コート座標（実寸比×5）: フル 140x75（左右にゴール）、
  * ハーフ 75x70 の縦向き（上がゴール）。背番号は常に描き、選手名は
  * showName（メンバー手入力「選手名を表示する」、既定 true）が true のときだけ描く。
- * コート下の余白も描く。
+ * コート下の余白も描く。メンバー人数に上限はなく、余白の選手は
+ * JS側で決めた benchScale（人数が多いほど小さい）で描く。
  */
 object VideoExporter {
 
@@ -46,9 +48,11 @@ object VideoExporter {
     private const val PLAYER_HW = 3.35 * PLAYER_SCALE
     private const val PLAYER_HH = 4.7 * PLAYER_SCALE
     private const val BENCH_H = 15.0 // コート下の余白（JS側と同じ）
+    private const val FULL_VIEW_SCALE_Y = 1.25 // フル表示の縦伸ばし（JS側と同じ）
+    private const val DEFAULT_NUMBER_START = 4 // 初期背番号は4から（JS側と同じ）
 
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
-    private data class PlayerInfo(val name: String, val number: String)
+    private data class PlayerInfo(val name: String, val number: String, val benchScale: Double)
 
     fun export(json: String, outFile: File) {
         val root = JSONObject(json)
@@ -61,8 +65,10 @@ object VideoExporter {
         if (playersJson != null) {
             for (i in 0 until playersJson.length()) {
                 val o = playersJson.getJSONObject(i)
-                players[o.optString("id")] =
-                    PlayerInfo(o.optString("name"), o.optString("number"))
+                players[o.optString("id")] = PlayerInfo(
+                    o.optString("name"), o.optString("number"),
+                    o.optDouble("benchScale", 0.72).coerceIn(0.18, 0.72)
+                )
             }
         }
         val framesJson = root.getJSONArray("frames")
@@ -85,7 +91,8 @@ object VideoExporter {
 
         // 動画サイズ（偶数ピクセル必須）
         val width = if (full) 1120 else 840
-        val height = (width * (courtH + BENCH_H) / courtW).toInt() / 2 * 2
+        val viewScaleY = if (full) FULL_VIEW_SCALE_Y else 1.0
+        val height = (width * (courtH + BENCH_H) * viewScaleY / courtW).toInt() / 2 * 2
 
         val format = MediaFormat.createVideoFormat(
             MediaFormat.MIMETYPE_VIDEO_AVC, width, height
@@ -203,8 +210,14 @@ object VideoExporter {
         fun sx(x: Double) = (x / courtW * width).toFloat()
         fun sy(y: Double) = (y / (courtH + BENCH_H) * height).toFloat()
         fun sr(r: Double) = (r / courtW * width).toFloat()
-
+        fun srY(r: Double) = sr(r) * (if (full) FULL_VIEW_SCALE_Y else 1.0).toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        // コートの円は表示の縦伸ばしに合わせて楕円に（選手・ボールは円のまま）
+        fun courtEllipse(x: Double, y: Double, r: Double) {
+            canvas.drawOval(RectF(sx(x) - sr(r), sy(y) - srY(r),
+                sx(x) + sr(r), sy(y) + srY(r)), paint)
+        }
+
         drawWood(canvas, paint, width, (height * courtH / (courtH + BENCH_H)).toInt(), full)
         drawBench(canvas, paint, width, height, courtW, courtH, ::sx, ::sy, ::sr)
         // ライン（アイコン仕様: 白線・実寸比・破線FTアーク・小さいセンターサークル）
@@ -217,9 +230,9 @@ object VideoExporter {
         canvas.drawRect(RectF(sx(3.0), sy(3.0), sx(courtW - 3.0), sy(courtH - 3.0)), paint)
         if (full) {
             canvas.drawLine(sx(courtW / 2), sy(3.0), sx(courtW / 2), sy(courtH - 3), paint)
-            canvas.drawCircle(sx(courtW / 2), sy(courtH / 2), sr(9.0), paint)
-            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "left")
-            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "right")
+            courtEllipse(courtW / 2, courtH / 2, 9.0)
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, ::srY, "left")
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, ::srY, "right")
         } else {
             // 下辺がセンターライン。センターサークルは半円だけ
             val path = Path()
@@ -230,7 +243,7 @@ object VideoExporter {
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             canvas.drawPath(path, paint)
-            drawBasket(canvas, paint, ::sx, ::sy, ::sr, "top")
+            drawBasket(canvas, paint, ::sx, ::sy, ::sr, ::srY, "top")
         }
 
         // 選手とボール（ボールは最後に描いて上に見せる）
@@ -253,7 +266,7 @@ object VideoExporter {
             } else {
                 val onBench = py > courtH
                 drawPlayer(canvas, paint, id, x, y, width, players[id], ::sr,
-                    if (onBench) 0.72 else 1.0)
+                    if (onBench) players[id]?.benchScale ?: 0.72 else 1.0)
                 val name = players[id]?.name.orEmpty()
                 if (showName && name.isNotEmpty() && !onBench) {
                     drawName(canvas, paint, name, x, y + sr(PLAYER_HH), width, height, ::sr)
@@ -330,9 +343,7 @@ object VideoExporter {
         drawUniformTrim(canvas, paint, x, y, sr)
         // 背番号はユニフォーム中央に大きく
         val label = info?.number?.ifBlank { null }
-            ?: if (id.startsWith("b")) {
-                (id.removePrefix("b").toIntOrNull()?.plus(1) ?: 0).toString()
-            } else "D"
+            ?: ((id.drop(1).toIntOrNull() ?: 0) + DEFAULT_NUMBER_START).toString()
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
@@ -441,7 +452,7 @@ object VideoExporter {
     private fun drawBasket(
         canvas: Canvas, paint: Paint,
         sx: (Double) -> Float, sy: (Double) -> Float, sr: (Double) -> Float,
-        side: String
+        srY: (Double) -> Float, side: String
     ) {
         fun map(u: Double, v: Double): Pair<Double, Double> = when (side) {
             "left" -> (3 + u) to (37.5 + v)
@@ -496,6 +507,7 @@ object VideoExporter {
         pathOf(listOf(map(6.0, -4.5), map(6.0, 4.5)))
         pathOf(listOf(map(6.0, 0.0), map(hoopU, 0.0)))
         val c = map(hoopU, 0.0)
-        canvas.drawCircle(sx(c.first), sy(c.second), sr(2.25), paint)
+        canvas.drawOval(RectF(sx(c.first) - sr(2.25), sy(c.second) - srY(2.25),
+            sx(c.first) + sr(2.25), sy(c.second) + srY(2.25)), paint)
     }
 }

@@ -1,13 +1,14 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.15";
-  var APP_VERSION_CODE = 16;
+  var APP_VERSION = "1.16";
+  var APP_VERSION_CODE = 17;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
   var LS_PLAYS = "kantan-sakusen-plays-v1";
   var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var LS_ROSTER = "kantan-sakusen-roster-v1";
+  var LS_ROSTER_COUNTS = "kantan-sakusen-roster-counts-v1";
   var LS_SHOW_NAME = "kantan-sakusen-show-name-v1";
   var MAX_RECORD_MS = 60000;
   var COORD_VERSION = 2;
@@ -30,65 +31,233 @@
   // コート下の余白（少人数の作戦で選手を一時的にコート外へ出す場所）
   var BENCH_H = 15;
   function viewH(){ return courtH() + BENCH_H; }
-  function benchSlot(id){
-    var i = Number(id.charAt(1)), blue = id.charAt(0) === "b";
-    var halfW = courtW() / 2;
-    return {x: (blue ? 0 : halfW) + halfW * (0.11 + 0.17 * i),
-            y: courtH() + BENCH_H / 2 + 0.8};
-  }
+  /* フルコートは横長で小さく見えるため、座標・保存形式は変えず
+     表示だけ上下を広げる（選手・ボールの形は歪ませない）。
+     ハーフはもともと縦長なので等倍のまま。動画側も同じ倍率。 */
+  var FULL_VIEW_SCALE_Y = 1.25;
+  function viewScaleY(){ return court === "full" ? FULL_VIEW_SCALE_Y : 1; }
+  function displayH(){ return viewH() * viewScaleY(); }
   // 選手は丸ではなく、タンクトップ型ユニフォームで描く
   // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
   // （半幅・半高さ、コート座標単位。動画側 VideoExporter と同じ寸法・形）
   var PLAYER_SCALE = 0.8; // 大きすぎないサイズに
   var PLAYER_HW = 3.35 * PLAYER_SCALE, PLAYER_HH = 4.7 * PLAYER_SCALE;
+  var DEFAULT_NUMBER_START = 4; // 初期背番号は味方・相手とも4から（動画側も同じ）
+  var DEFAULT_VISIBLE_COUNT = 5; // メンバー人数に上限なし。初期表示は各チーム5人
+
+  function isPlayerId(id){ return /^[br]\d+$/.test(id || ""); }
+  function playerTeam(id){ return isPlayerId(id) ? id.charAt(0) : ""; }
+  function playerIndex(id){
+    var n = Number(String(id || "").slice(1));
+    return isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+  }
+  function defaultLabel(id){ return String(playerIndex(id) + DEFAULT_NUMBER_START); }
 
   // ---- 選手名・背番号（名簿） ----
-  // id（b0〜b4/r0〜r4）ごとの {name, number}。端末内に保存し、
-  // コート切替・最初に戻すでも残る。保存した作戦と動画にも含める。
-  var roster = loadRoster();
-  function loadRoster(){
-    try { return JSON.parse(localStorage.getItem(LS_ROSTER) || "{}") || {}; }
-    catch(e){ return {}; }
-  }
-  function storeRoster(){
-    try { localStorage.setItem(LS_ROSTER, JSON.stringify(roster)); } catch(e){}
-  }
+  // id（b0、b1、…／r0、r1、…）ごとの {name, number, hidden} と、
+  // チームごとの人数を端末内に保存する。人数に上限は置かず、初期値は
+  // 各チーム5人で、その5人を表示する。6人目以降は初期状態では
+  // コート下の余白（非表示）に入り、表示／非表示で入れ替えられる。
+  // コート切替・最初に戻すでも残り、保存した作戦と動画にも含める。
   function cleanMember(name, number, hidden){
-    return {name:(name || "").trim().slice(0,12),
-            number:(number || "").trim().slice(0,3), hidden:!!hidden};
+    return {name:String(name || "").trim().slice(0,12),
+            number:String(number || "").trim().slice(0,3), hidden:!!hidden};
+  }
+  function loadRoster(){
+    var parsed = {}, out = {};
+    try { parsed = JSON.parse(localStorage.getItem(LS_ROSTER) || "{}") || {}; }
+    catch(e){ parsed = {}; }
+    if(!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return out;
+    Object.keys(parsed).forEach(function(id){
+      if(isPlayerId(id) && parsed[id])
+        out[id] = cleanMember(parsed[id].name, parsed[id].number, parsed[id].hidden);
+    });
+    return out;
+  }
+  var roster = loadRoster();
+  function inferredRosterCounts(source){
+    var counts = {b:DEFAULT_VISIBLE_COUNT, r:DEFAULT_VISIBLE_COUNT};
+    Object.keys(source || {}).forEach(function(id){
+      if(isPlayerId(id))
+        counts[playerTeam(id)] = Math.max(counts[playerTeam(id)], playerIndex(id) + 1);
+    });
+    return counts;
+  }
+  function validCount(v){
+    var n = Number(v);
+    return isFinite(n) && n >= 1 ? Math.floor(n) : 0;
+  }
+  function loadRosterCounts(){
+    var inferred = inferredRosterCounts(roster), parsed = null;
+    try { parsed = JSON.parse(localStorage.getItem(LS_ROSTER_COUNTS) || "null"); }
+    catch(e){ parsed = null; }
+    if(!parsed) return inferred;
+    return {
+      b:Math.max(validCount(parsed.b) || inferred.b, inferred.b === DEFAULT_VISIBLE_COUNT ? 1 : inferred.b),
+      r:Math.max(validCount(parsed.r) || inferred.r, inferred.r === DEFAULT_VISIBLE_COUNT ? 1 : inferred.r)
+    };
+  }
+  var rosterCounts = loadRosterCounts();
+  function rosterCountsCopy(){ return {b:rosterCounts.b, r:rosterCounts.r}; }
+  function storeRoster(){
+    try {
+      localStorage.setItem(LS_ROSTER, JSON.stringify(roster));
+      localStorage.setItem(LS_ROSTER_COUNTS, JSON.stringify(rosterCounts));
+    } catch(e){}
   }
   function setMember(id, name, number, hidden){
-    if(hidden === undefined) hidden = roster[id] && roster[id].hidden;
+    if(!isPlayerId(id)) return;
+    if(hidden === undefined)
+      hidden = roster[id] ? roster[id].hidden : playerIndex(id) >= DEFAULT_VISIBLE_COUNT;
     roster[id] = cleanMember(name, number, hidden);
+    rosterCounts[playerTeam(id)] =
+      Math.max(rosterCounts[playerTeam(id)], playerIndex(id) + 1);
   }
   function rosterList(){
     return pieces.filter(function(p){ return !p.ball; }).map(function(p){
-      return {id:p.id, name:p.name || "", number:p.number || "", hidden:!!p.hidden};
+      return {id:p.id, name:p.name || "", number:p.number || "",
+              hidden:!!p.hidden, benchScale:p.benchScale || 0.72};
     });
   }
-  function applyRoster(list){
+  function normalizeRosterCounts(counts, list){
+    var inferred = {b:DEFAULT_VISIBLE_COUNT, r:DEFAULT_VISIBLE_COUNT};
     (list || []).forEach(function(r){
-      if(r && r.id) roster[r.id] = cleanMember(r.name, r.number, r.hidden);
+      if(r && isPlayerId(r.id))
+        inferred[playerTeam(r.id)] =
+          Math.max(inferred[playerTeam(r.id)], playerIndex(r.id) + 1);
     });
-    pieces.forEach(function(p){
-      var r = roster[p.id];
-      if(r){ p.name = r.name || ""; p.number = r.number || ""; p.hidden = !!r.hidden; }
+    if(!counts) return inferred;
+    return {b:validCount(counts.b) || inferred.b,
+            r:validCount(counts.r) || inferred.r};
+  }
+  function replaceRoster(list, counts){
+    roster = {};
+    (list || []).forEach(function(r){
+      if(r && isPlayerId(r.id))
+        roster[r.id] = cleanMember(r.name, r.number, r.hidden);
     });
-    placeHiddenOnBench();
+    rosterCounts = normalizeRosterCounts(counts, list);
+    Object.keys(roster).forEach(function(id){
+      if(playerIndex(id) >= rosterCounts[playerTeam(id)]) delete roster[id];
+    });
     storeRoster();
   }
 
-  // 非表示選手はコート下の余白へ置く（表示に戻すときは初期配置へ）
-  function placeHiddenOnBench(){
-    pieces.forEach(function(p){
-      if(!p.ball && p.hidden){ var b = benchSlot(p.id); p.x = b.x; p.y = b.y; }
+  function defaultCourtPos(team, index){
+    var blue, red, pos;
+    if(court === "full"){
+      blue = [[30,37.5],[55,15],[55,60],[85,26],[85,49]];
+      red  = [[45,37.5],[70,19],[70,56],[100,32],[100,45]];
+    } else {
+      // 縦向きハーフ（上がゴール）: 味方は下から攻める配置
+      blue = [[37.5,50],[10,38],[65,38],[15,15],[60,15]];
+      red  = [[37.5,41],[19,30],[56,30],[25,17],[50,17]];
+    }
+    pos = (team === "b" ? blue : red)[index];
+    if(pos) return {x:pos[0], y:pos[1]};
+    // 6人目以降を表示したときの初期位置。人数が増えてもコート内に収める
+    var extra = index - DEFAULT_VISIBLE_COUNT;
+    var col = extra % 5, row = Math.floor(extra / 5);
+    if(court === "full"){
+      return {x:(team === "b" ? 16 : 84) + col * 13,
+              y:Math.min(68, 12 + (row % 4) * 16 + Math.floor(row / 4) * 2.5)};
+    }
+    return {x:9 + col * 14 + (team === "r" ? 3 : 0),
+            y:Math.max(8, (team === "b" ? 61 : 33) -
+              (row % 3) * 8 - Math.floor(row / 3) * 2)};
+  }
+  function defaultPos(id){ return defaultCourtPos(playerTeam(id), playerIndex(id)); }
+
+  /* 非表示選手はコート下の余白へ、チームごとに格子状に置く。
+     人数が多いときは余白に収まるようユニフォームを少し小さくする。 */
+  function layoutBench(list){
+    list = list || pieces;
+    ["b", "r"].forEach(function(team){
+      var hidden = list.filter(function(p){
+        return !p.ball && p.hidden && playerTeam(p.id) === team;
+      });
+      if(!hidden.length) return;
+      var teamW = courtW() / 2, left = team === "b" ? 0 : teamW;
+      var maxCols = Math.max(1, Math.floor(teamW / 4.2));
+      var cols = Math.min(hidden.length, maxCols);
+      var rows = Math.ceil(hidden.length / cols);
+      var cellW = teamW / cols, cellH = BENCH_H / rows;
+      var scale = Math.min(0.72,
+        cellW / (PLAYER_HW * 2) * 0.96,
+        cellH / (PLAYER_HH * 2) * 0.96);
+      scale = Math.max(0.18, scale);
+      hidden.forEach(function(p, slot){
+        var col = slot % cols, row = Math.floor(slot / cols);
+        p.x = left + cellW * (col + 0.5);
+        p.y = courtH() + cellH * (row + 0.5) + (rows === 1 ? 0.8 : 0);
+        p.benchScale = scale;
+      });
     });
   }
-  function defaultPos(id){
-    var keep = court, list;
-    list = initialPieces();
-    for(var i=0;i<list.length;i++) if(list[i].id === id) return list[i];
-    return {x:courtW()/2, y:courtH()/2};
+  function placeHiddenOnBench(list){ layoutBench(list || pieces); }
+  function syncPiecesFromRoster(list){
+    list.forEach(function(p){
+      if(p.ball) return;
+      var r = roster[p.id];
+      p.name = r ? r.name || "" : "";
+      p.number = r ? r.number || "" : "";
+      p.hidden = r ? !!r.hidden : playerIndex(p.id) >= DEFAULT_VISIBLE_COUNT;
+      p.label = defaultLabel(p.id);
+    });
+    layoutBench(list);
+    return list;
+  }
+  function rebuildPieces(oldPieces, sourceByNewId){
+    var oldById = {}, oldBall = null;
+    (oldPieces || []).forEach(function(p){
+      oldById[p.id] = p;
+      if(p.ball) oldBall = p;
+    });
+    var next = initialPieces();
+    next.forEach(function(p){
+      if(p.ball){
+        if(oldBall){ p.x = oldBall.x; p.y = oldBall.y; }
+        return;
+      }
+      var old = oldById[sourceByNewId && sourceByNewId[p.id]];
+      if(!old || p.hidden) return;
+      if(old.y > courtH()){
+        var d = defaultPos(p.id); p.x = d.x; p.y = d.y;
+      } else { p.x = old.x; p.y = old.y; }
+    });
+    layoutBench(next);
+    return next;
+  }
+  /* メンバー構成を変えたあとも記録を使えるよう、残った選手の位置を
+     新しいidへ移し、追加選手は現在の配置、削除選手は除く。 */
+  function remapFrames(sourceByNewId, nextPieces){
+    if(!frames.length) return;
+    frames = frames.map(function(frame){
+      var pos = {};
+      if(frame.pos && frame.pos.ball) pos.ball = frame.pos.ball.slice();
+      nextPieces.forEach(function(p){
+        if(p.ball) return;
+        var oldId = sourceByNewId && sourceByNewId[p.id];
+        var oldPos = oldId && frame.pos ? frame.pos[oldId] : null;
+        if(oldPos){
+          var v = oldPos.slice();
+          if(p.hidden && v[1] <= courtH()) v = [p.x, p.y];
+          else if(!p.hidden && v[1] > courtH()){
+            var d = defaultPos(p.id); v = [d.x, d.y];
+          }
+          pos[p.id] = v;
+        } else {
+          pos[p.id] = [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
+        }
+      });
+      return {t:frame.t, pos:pos};
+    });
+  }
+  function applyRosterReplacement(list, counts, sourceByNewId){
+    var oldPieces = pieces;
+    replaceRoster(list, counts);
+    pieces = rebuildPieces(oldPieces, sourceByNewId || {});
+    remapFrames(sourceByNewId || {}, pieces);
   }
 
   // ---- 選手名ラベルの表示切替（メンバー手入力） ----
@@ -108,27 +277,19 @@
   }
 
   function initialPieces(){
-    var pieces = [], i, blue, red;
-    if(court === "full"){
-      blue = [[30,37.5],[55,15],[55,60],[85,26],[85,49]];
-      red  = [[45,37.5],[70,19],[70,56],[100,32],[100,45]];
-    } else {
-      // 縦向きハーフ（上がゴール）: 味方は下から攻める配置
-      blue = [[37.5,50],[10,38],[65,38],[15,15],[60,15]];
-      red  = [[37.5,41],[19,30],[56,30],[25,17],[50,17]];
-    }
-    for(i=0;i<5;i++) pieces.push({id:"b"+i,label:String(i+1),color:"#2563eb",
-      x:blue[i][0],y:blue[i][1],name:"",number:""});
-    for(i=0;i<5;i++) pieces.push({id:"r"+i,label:"D",color:"#dc2626",
-      x:red[i][0],y:red[i][1],name:"",number:""});
-    pieces.push({id:"ball",label:"",color:"#f97316",
-      x:blue[0][0]+3.5,y:blue[0][1]-3,ball:true});
-    pieces.forEach(function(p){
-      var r = roster[p.id];
-      if(r){ p.name = r.name || ""; p.number = r.number || ""; p.hidden = !!r.hidden; }
-      if(!p.ball && p.hidden){ var b = benchSlot(p.id); p.x = b.x; p.y = b.y; }
+    var list = [];
+    ["b", "r"].forEach(function(team){
+      for(var i = 0; i < rosterCounts[team]; i++){
+        var pos = defaultCourtPos(team, i);
+        list.push({id:team + i, label:String(i + DEFAULT_NUMBER_START),
+          color:team === "b" ? "#2563eb" : "#dc2626",
+          x:pos.x, y:pos.y, name:"", number:"", hidden:false, benchScale:0.72});
+      }
     });
-    return pieces;
+    var first = defaultCourtPos("b", 0);
+    list.push({id:"ball", label:"", color:"#f97316",
+      x:first.x + 3.5, y:first.y - 3, ball:true});
+    return syncPiecesFromRoster(list);
   }
   var pieces = initialPieces();
   var mode = "idle"; // idle | recording | playing | exporting
@@ -137,18 +298,25 @@
   function resize(){
     var availW = canvas.parentElement.clientWidth;
     var maxH = Math.max(260, window.innerHeight * 0.68);
-    var w = Math.min(availW, maxH * courtW() / viewH());
+    var w = Math.min(availW, maxH * courtW() / displayH());
     var dpr = window.devicePixelRatio || 1;
     canvas.style.width = w + "px";
-    canvas.style.height = (w * viewH() / courtW()) + "px";
+    canvas.style.height = (w * displayH() / courtW()) + "px";
     canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(w * viewH() / courtW() * dpr);
+    canvas.height = Math.round(w * displayH() / courtW() * dpr);
     draw();
   }
   window.addEventListener("resize", resize);
   function sx(x){ return x / courtW() * canvas.width; }
   function sy(y){ return y / viewH() * canvas.height; }
   function sr(r){ return r / courtW() * canvas.width; }
+  function srY(r){ return sr(r) * viewScaleY(); }
+  // コートの円は表示の縦伸ばしに合わせて楕円に（選手・ボールは円のまま）
+  function courtEllipse(x, y, r){
+    ctx.beginPath();
+    ctx.ellipse(sx(x), sy(y), sr(r), srY(r), 0, 0, Math.PI*2);
+    ctx.stroke();
+  }
 
   /* ゴール側の局所座標 (u,v) をコート座標へ写す。
      u: エンドライン（境界線）からコート内側への距離、v: 中心からの横距離。
@@ -200,7 +368,7 @@
     line([map(6,-4.5), map(6,4.5)]);
     line([map(6,0), map(hoopU,0)]);
     var c = map(hoopU, 0);
-    ctx.beginPath(); ctx.arc(sx(c[0]), sy(c[1]), sr(2.25), 0, Math.PI*2); ctx.stroke();
+    courtEllipse(c[0], c[1], 2.25);
   }
 
   function drawWood(cw, ch){
@@ -251,7 +419,7 @@
     ctx.strokeRect(sx(3), sy(3), sx(W-6), sy(H-6));
     if(court === "full"){
       line([[W/2,3],[W/2,H-3]]);
-      ctx.beginPath(); ctx.arc(sx(W/2), sy(H/2), sr(9), 0, Math.PI*2); ctx.stroke();
+      courtEllipse(W/2, H/2, 9);
       drawBasket("left");
       drawBasket("right");
     } else {
@@ -332,7 +500,7 @@
   function drawPlayer(p, cw){
     var x = sx(p.x), y = sy(p.y);
     var onBench = p.y > courtH();
-    uniformScale = PLAYER_SCALE * (onBench ? 0.72 : 1);
+    uniformScale = PLAYER_SCALE * (onBench ? (p.benchScale || 0.72) : 1);
     var u = sr(uniformScale);
     uniformPath(x, y);
     ctx.fillStyle = p.color; ctx.fill();
@@ -456,8 +624,10 @@
     var pt = toCourt(e), best = null, bestD = 1e9;
     pieces.forEach(function(p){
       // ユニフォームの縦長に合わせた楕円で当たり判定（少し大きめに拾う）
+      var scale = p.ball ? 1 : (p.y > courtH() ? (p.benchScale || 0.72) : 1);
       var d = p.ball ? Math.hypot(p.x-pt.x, p.y-pt.y) / 6
-        : Math.hypot((p.x-pt.x)/(PLAYER_HW+2.2), (p.y-pt.y)/(PLAYER_HH+2.2));
+        : Math.hypot((p.x-pt.x)/((PLAYER_HW+1.4)*scale+0.5),
+                     (p.y-pt.y)/((PLAYER_HH+1.4)*scale+0.5));
       if(d < 1 && d < bestD){ best = p; bestD = d; }
     });
     if(best){
@@ -520,11 +690,11 @@
         d.piece.hidden = toBench;
         setMember(d.piece.id, d.piece.name, d.piece.number, toBench);
         storeRoster();
-        if(toBench) placeHiddenOnBench();
+        placeHiddenOnBench();
         setStatus(toBench ? "コート外へ出しました（非表示）。"
                           : "コートへ戻しました（表示）。");
         draw();
-      } else if(toBench){ placeHiddenOnBench(); draw(); }
+      } else { placeHiddenOnBench(); draw(); }
     }
     // 動かさず短く触れたらタップ: 選手の名前・背番号を編集する。
     // ボール保持選手は2回タップ判定のため少し待ってから開く。
@@ -557,7 +727,7 @@
     var team = p.id.charAt(0) === "b" ? "味方（青）" : "相手（赤）";
     $("playerEditorTitle").textContent = team + "の選手";
     $("playerName").value = p.name || "";
-    $("playerNumber").value = p.number || "";
+    $("playerNumber").value = p.number || ""; $("playerNumber").placeholder = "例：" + p.label;
     $("playerEditor").hidden = false;
   }
   function closePlayerEditor(){ $("playerEditor").hidden = true; editing = null; }
@@ -577,50 +747,97 @@
   $("playerCancel").addEventListener("click", closePlayerEditor);
 
 
-  // ---- メンバー手入力（一覧で青5人・赤5人をまとめて入力） ----
-  function memberRowEl(piece, index){
+  // ---- メンバー手入力（人数上限なし。表示選手を選ぶ） ----
+  function memberRows(team){
+    return Array.prototype.slice.call(
+      document.querySelectorAll("#member" + (team === "b" ? "Blue" : "Red") + " .member-row"));
+  }
+  function updateMemberCounts(){
+    ["b", "r"].forEach(function(team){
+      var rows = memberRows(team);
+      var visible = rows.filter(function(row){
+        return row.querySelector(".m-vis").getAttribute("data-hidden") !== "1";
+      }).length;
+      var el = $(team === "b" ? "memberBlueCount" : "memberRedCount");
+      if(el) el.textContent = rows.length + "人・表示" + visible + "人";
+      rows.forEach(function(row, index){
+        var label = String(index + DEFAULT_NUMBER_START);
+        row.querySelector(".m-label").textContent = label;
+        row.querySelector(".m-no").placeholder = label;
+      });
+    });
+  }
+  function memberRowEl(member, team, sourceId){
     var row = document.createElement("div"); row.className = "member-row";
-    row.setAttribute("data-id", piece.id);
+    row.setAttribute("data-id", sourceId || "");
+    row.setAttribute("data-team", team);
     var label = document.createElement("span");
-    label.className = "m-label"; label.textContent = String(index + 1);
+    label.className = "m-label";
     var no = document.createElement("input");
-    no.className = "m-no"; no.value = piece.number || "";
+    no.className = "m-no"; no.value = member.number || "";
     no.maxLength = 3; no.setAttribute("inputmode","numeric");
-    no.placeholder = "No.";
     no.setAttribute("aria-label", "背番号");
     var name = document.createElement("input");
-    name.className = "m-name"; name.value = piece.name || "";
+    name.className = "m-name"; name.value = member.name || "";
     name.maxLength = 12; name.placeholder = "名前";
     name.setAttribute("aria-label", "名前");
     var vis = document.createElement("button");
     vis.type = "button"; vis.className = "m-vis";
-    vis.setAttribute("data-hidden", piece.hidden ? "1" : "0");
-    vis.textContent = piece.hidden ? "非表示" : "表示";
+    vis.setAttribute("data-hidden", member.hidden ? "1" : "0");
+    vis.textContent = member.hidden ? "非表示" : "表示";
     vis.setAttribute("aria-label", "表示・非表示の切り替え");
     vis.addEventListener("click", function(){
       var h = vis.getAttribute("data-hidden") !== "1";
       vis.setAttribute("data-hidden", h ? "1" : "0");
       vis.textContent = h ? "非表示" : "表示";
       row.classList.toggle("is-hidden", h);
+      updateMemberCounts();
     });
-    if(piece.hidden) row.classList.add("is-hidden");
+    var del = document.createElement("button");
+    del.type = "button"; del.className = "m-del"; del.textContent = "×";
+    del.title = "このメンバーを削除";
+    del.setAttribute("aria-label", "このメンバーを削除");
+    del.addEventListener("click", function(){
+      if(memberRows(team).length <= 1){
+        alert("各チーム1人は必要です。");
+        return;
+      }
+      row.remove();
+      updateMemberCounts();
+    });
+    if(member.hidden) row.classList.add("is-hidden");
     row.appendChild(label); row.appendChild(no); row.appendChild(name);
-    row.appendChild(vis);
+    row.appendChild(vis); row.appendChild(del);
+    return row;
+  }
+  function appendMemberRow(team, member, sourceId){
+    var box = $(team === "b" ? "memberBlue" : "memberRed");
+    var row = memberRowEl(member, team, sourceId);
+    box.appendChild(row);
+    updateMemberCounts();
     return row;
   }
   function openMemberEditor(){
     $("toggleShowName").checked = showName;
-    var blue = $("memberBlue"), red = $("memberRed");
-    blue.innerHTML = ""; red.innerHTML = "";
+    $("memberBlue").innerHTML = ""; $("memberRed").innerHTML = "";
     pieces.filter(function(p){ return !p.ball; }).forEach(function(p){
-      var box = p.id.charAt(0) === "b" ? blue : red;
-      box.appendChild(memberRowEl(p, Number(p.id.charAt(1))));
+      appendMemberRow(playerTeam(p.id), p, p.id);
     });
     $("memberEditor").hidden = false;
+    updateMemberCounts();
   }
   function closeMemberEditor(){ $("memberEditor").hidden = true; }
   $("btnMemberOpen").addEventListener("click", openMemberEditor);
   $("memberCancel").addEventListener("click", closeMemberEditor);
+  [["memberAddBlue", "b"], ["memberAddRed", "r"]].forEach(function(pair){
+    $(pair[0]).addEventListener("click", function(){
+      // 追加した人はまず非表示。表示したい人を「表示」に切り替える
+      var row = appendMemberRow(pair[1],
+        {name:"", number:"", hidden:true}, "");
+      row.scrollIntoView({block:"nearest"});
+      row.querySelector(".m-name").focus();
+    });
+  });
   $("memberClear").addEventListener("click", function(){
     document.querySelectorAll("#memberEditor .member-row input")
       .forEach(function(input){ input.value = ""; });
@@ -630,26 +847,31 @@
     setShowName(this.checked);
   });
   $("memberSave").addEventListener("click", function(){
-    var count = 0;
-    document.querySelectorAll("#memberEditor .member-row").forEach(function(row){
-      var name = row.querySelector(".m-name").value;
-      var number = row.querySelector(".m-no").value;
-      var hidden = row.querySelector(".m-vis").getAttribute("data-hidden") === "1";
-      setMember(row.getAttribute("data-id"), name, number, hidden);
-      if(name.trim() || number.trim()) count++;
+    var list = [], counts = {b:0, r:0}, sourceByNewId = {};
+    ["b", "r"].forEach(function(team){
+      memberRows(team).forEach(function(row, index){
+        var id = team + index;
+        var sourceId = row.getAttribute("data-id");
+        if(sourceId) sourceByNewId[id] = sourceId;
+        list.push({id:id,
+          name:row.querySelector(".m-name").value,
+          number:row.querySelector(".m-no").value,
+          hidden:row.querySelector(".m-vis").getAttribute("data-hidden") === "1"});
+        counts[team]++;
+      });
     });
-    pieces.forEach(function(p){
-      if(p.ball) return;
-      var wasBench = p.y > courtH();
-      p.hidden = !!(roster[p.id] && roster[p.id].hidden);
-      if(p.hidden) { var b = benchSlot(p.id); p.x = b.x; p.y = b.y; }
-      else if(wasBench){ var d = defaultPos(p.id); p.x = d.x; p.y = d.y; }
-    });
-    applyRoster([]);
+    if(!counts.b || !counts.r){
+      alert("各チーム1人は必要です。");
+      return;
+    }
+    applyRosterReplacement(list, counts, sourceByNewId);
     closeMemberEditor(); draw();
-    setStatus(count
-      ? "メンバー" + count + "人分を保存しました。"
-      : "メンバーの名前・背番号を消しました。");
+    var visible = {b:0, r:0};
+    pieces.forEach(function(p){
+      if(!p.ball && !p.hidden) visible[playerTeam(p.id)]++;
+    });
+    setStatus("メンバーを保存しました（味方" + counts.b + "人・表示" + visible.b +
+      "人／相手" + counts.r + "人・表示" + visible.r + "人）。");
   });
 
   // ---- コート切替 ----
@@ -745,7 +967,8 @@
     var name = (playName.value || "").trim() || "名前なしの作戦";
     var list = loadPlays();
     list.unshift({id: Date.now(), name:name, date:Date.now(), court:court,
-      coordVersion:COORD_VERSION, frames:frames, players:rosterList()});
+      coordVersion:COORD_VERSION, frames:frames, players:rosterList(),
+      rosterCounts:rosterCountsCopy()});
     try {
       storePlays(list);
       setStatus("「" + name + "」を保存しました。作戦一覧から開けます。");
@@ -784,8 +1007,8 @@
     court = play.court === "full" ? "full" : "half";
     $("btnHalf").className = court === "half" ? "active" : "";
     $("btnFull").className = court === "full" ? "active" : "";
+    if(play.players) replaceRoster(play.players, play.rosterCounts);
     pieces = initialPieces();
-    if(play.players) applyRoster(play.players);
     frames = migrateFrames(play);
     if(frames.length) applyPos(frames[0].pos);
     playName.value = play.name || "";
@@ -967,53 +1190,241 @@
     catch(e){ setStatus("写真の選択を開けませんでした。"); }
   });
 
-  // 範囲選択（枠のドラッグ移動・右下つまみでリサイズ）
+  /* 範囲選択（スコアシートアプリと同じ操作感）: 枠はドラッグ移動、
+     四隅と辺のつまみでリサイズ。写真はピンチで相対的に拡大でき
+     （指の間隔2倍で約1.46倍）、拡大中は枠の外側ドラッグでパン、
+     外側ダブルタップで拡大リセット／その場所を拡大、＋／−ボタンでも
+     1.25倍ずつ。座標は画像に対する割合（0〜1）で保持し、拡大状態に
+     影響されない。拡大時は選択範囲のつまみが表示領域内に収まるよう寄せる。 */
+  var ocrView = {scale:1, tx:0, ty:0};
+  var ocrDrag = null, ocrPointers = {}, ocrPinch = null, ocrLastTap = null;
+  function ocrClamp(v, lo, hi){ return Math.min(hi, Math.max(lo, v)); }
+  function ocrStageBox(){ return $("ocrStage").getBoundingClientRect(); }
+  function clampOcrView(){
+    var stage = $("ocrStage"), w = stage.clientWidth, h = stage.clientHeight;
+    ocrView.scale = ocrClamp(ocrView.scale, 1, 5);
+    if(!w || !h || ocrView.scale <= 1){
+      if(ocrView.scale <= 1){ ocrView.tx = 0; ocrView.ty = 0; }
+      return;
+    }
+    ocrView.tx = ocrClamp(ocrView.tx, w * (1 - ocrView.scale), 0);
+    ocrView.ty = ocrClamp(ocrView.ty, h * (1 - ocrView.scale), 0);
+  }
+  function layoutOcrView(){
+    clampOcrView();
+    var zoom = $("ocrZoom");
+    zoom.style.transform = "translate(" + ocrView.tx + "px," + ocrView.ty +
+      "px) scale(" + ocrView.scale + ")";
+    zoom.style.setProperty("--ocr-zoom", ocrView.scale);
+  }
+  function resetOcrView(){
+    ocrView = {scale:1, tx:0, ty:0};
+    layoutOcrView();
+  }
   function layoutOcrRect(){
-    var stage = $("ocrStage"), rect = $("ocrRect");
-    rect.style.left = (ocrRect.l * 100) + "%";
-    rect.style.top = (ocrRect.t * 100) + "%";
-    rect.style.width = ((ocrRect.r - ocrRect.l) * 100) + "%";
-    rect.style.height = ((ocrRect.b - ocrRect.t) * 100) + "%";
-    stage.style.aspectRatio = "";
+    var stage = $("ocrStage"), img = $("ocrImg");
+    if(img.naturalWidth > 0 && img.naturalHeight > 0)
+      stage.style.aspectRatio = img.naturalWidth + " / " + img.naturalHeight;
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if(!w || !h) return;
+    var rect = $("ocrRect");
+    rect.style.left = (ocrRect.l * w) + "px";
+    rect.style.top = (ocrRect.t * h) + "px";
+    rect.style.width = ((ocrRect.r - ocrRect.l) * w) + "px";
+    rect.style.height = ((ocrRect.b - ocrRect.t) * h) + "px";
+    layoutOcrView();
+  }
+  function fitOcrRectInView(){
+    var stage = $("ocrStage"), w = stage.clientWidth, h = stage.clientHeight;
+    if(!w || !h) return;
+    var scale = ocrView.scale, margin = 24;
+    var visL = (margin - ocrView.tx) / (w * scale);
+    var visR = (w - margin - ocrView.tx) / (w * scale);
+    var visT = (margin - ocrView.ty) / (h * scale);
+    var visB = (h - margin - ocrView.ty) / (h * scale);
+    var r = ocrRect, cx = (r.l + r.r) / 2, cy = (r.t + r.b) / 2;
+    var halfW = Math.min((r.r - r.l) / 2, (visR - visL) / 2);
+    var halfH = Math.min((r.b - r.t) / 2, (visB - visT) / 2);
+    halfW = Math.max(halfW, Math.min(0.04, (visR - visL) / 2));
+    halfH = Math.max(halfH, Math.min(0.04, (visB - visT) / 2));
+    var l = cx - halfW, rr = cx + halfW, t = cy - halfH, b = cy + halfH;
+    if(l < visL){ rr += visL - l; l = visL; }
+    if(rr > visR){ l -= rr - visR; rr = visR; }
+    if(t < visT){ b += visT - t; t = visT; }
+    if(b > visB){ t -= b - visB; b = visB; }
+    ocrRect = {l:ocrClamp(l,0,1), t:ocrClamp(t,0,1),
+               r:ocrClamp(rr,0,1), b:ocrClamp(b,0,1)};
+    layoutOcrRect();
+  }
+  function setOcrZoom(scale, imageX, imageY, screenX, screenY){
+    var prev = ocrView.scale;
+    scale = ocrClamp(scale, 1, 5);
+    ocrView = {scale:scale, tx:screenX - imageX * scale, ty:screenY - imageY * scale};
+    layoutOcrView();
+    if(scale > prev) fitOcrRectInView();
+  }
+  function zoomOcrBy(factor){
+    var stage = $("ocrStage"), w = stage.clientWidth, h = stage.clientHeight;
+    if(!w || !h) return;
+    var fx = (ocrRect.l + ocrRect.r) / 2, fy = (ocrRect.t + ocrRect.b) / 2;
+    var sx2 = ocrClamp(ocrView.tx + fx * w * ocrView.scale, 0, w);
+    var sy2 = ocrClamp(ocrView.ty + fy * h * ocrView.scale, 0, h);
+    setOcrZoom(ocrView.scale * factor, fx * w, fy * h, sx2, sy2);
   }
   window.onOcrImageReady = function(json){
     var data = null;
     try { data = JSON.parse(json); } catch(e){}
     if(!data || !data.preview){ setStatus("写真を開けませんでした。"); return; }
-    $("ocrImg").src = data.preview;
     ocrRect = {l:0.04, t:0.05, r:0.96, b:0.95};
+    ocrDrag = null; ocrPointers = {}; ocrPinch = null; ocrLastTap = null;
+    var img = $("ocrImg"), stage = $("ocrStage");
+    if(data.width > 0 && data.height > 0)
+      stage.style.aspectRatio = data.width + " / " + data.height;
+    img.onload = function(){ layoutOcrRect(); };
+    img.src = data.preview;
     $("ocrCrop").hidden = false;
-    layoutOcrRect();
+    resetOcrView();
+    if(img.complete && img.naturalWidth > 0) layoutOcrRect();
     setStatus("読み取る範囲を選んでください。");
   };
+  function ocrPoint(e){
+    var box = ocrStageBox(), scale = ocrView.scale || 1;
+    return {
+      fx: ocrClamp(((e.clientX - box.left) - ocrView.tx) / (box.width * scale), 0, 1),
+      fy: ocrClamp(((e.clientY - box.top) - ocrView.ty) / (box.height * scale), 0, 1)
+    };
+  }
+  function ocrPinchState(){
+    var ids = Object.keys(ocrPointers);
+    if(ids.length < 2) return null;
+    var a = ocrPointers[ids[0]], b = ocrPointers[ids[1]], box = ocrStageBox();
+    return {distance:Math.hypot(b.x - a.x, b.y - a.y),
+            cx:(a.x + b.x) / 2 - box.left, cy:(a.y + b.y) / 2 - box.top};
+  }
   (function(){
-    var dragOcr = null;
-    function stagePt(e){
-      var box = $("ocrStage").getBoundingClientRect();
-      return {x:(e.clientX-box.left)/box.width, y:(e.clientY-box.top)/box.height};
-    }
-    $("ocrRect").addEventListener("pointerdown", function(e){
-      var pt = stagePt(e);
-      dragOcr = {resize: e.target === $("ocrHandle"),
-        startX:pt.x, startY:pt.y, rect:Object.assign({}, ocrRect)};
-      e.preventDefault(); e.stopPropagation();
-    });
-    window.addEventListener("pointermove", function(e){
-      if(!dragOcr) return;
-      var pt = stagePt(e), dx = pt.x - dragOcr.startX, dy = pt.y - dragOcr.startY;
-      var r0 = dragOcr.rect;
-      if(dragOcr.resize){
-        ocrRect.r = Math.min(1, Math.max(r0.l + 0.08, r0.r + dx));
-        ocrRect.b = Math.min(1, Math.max(r0.t + 0.08, r0.b + dy));
-      } else {
-        var w = r0.r - r0.l, h = r0.b - r0.t;
-        ocrRect.l = Math.min(1 - w, Math.max(0, r0.l + dx));
-        ocrRect.t = Math.min(1 - h, Math.max(0, r0.t + dy));
-        ocrRect.r = ocrRect.l + w; ocrRect.b = ocrRect.t + h;
+    var stage = $("ocrStage");
+    stage.addEventListener("pointerdown", function(e){
+      var id = e.pointerId === undefined ? "mouse" : e.pointerId;
+      ocrPointers[id] = {x:e.clientX, y:e.clientY};
+      if(stage.setPointerCapture){
+        try { stage.setPointerCapture(id); } catch(err){}
       }
-      layoutOcrRect();
+      var count = Object.keys(ocrPointers).length;
+      if(count === 2){
+        if(ocrDrag && ocrDrag.orig){
+          ocrRect = Object.assign({}, ocrDrag.orig);
+          layoutOcrRect();
+        }
+        var pinch = ocrPinchState();
+        ocrPinch = {distance:Math.max(1, pinch.distance), cx:pinch.cx, cy:pinch.cy,
+          view:{scale:ocrView.scale, tx:ocrView.tx, ty:ocrView.ty}};
+        ocrDrag = null; ocrLastTap = null;
+        e.preventDefault();
+        return;
+      }
+      if(count > 2){ e.preventDefault(); return; }
+      var handle = e.target.dataset ? e.target.dataset.handle : null;
+      var p = ocrPoint(e);
+      ocrDrag = {pointerId:id,
+        mode: handle || (e.target.id === "ocrRect" ? "move" : "pan"),
+        startFx:p.fx, startFy:p.fy, startX:e.clientX, startY:e.clientY,
+        startTime:Date.now(), moved:false,
+        orig:Object.assign({}, ocrRect),
+        view:{scale:ocrView.scale, tx:ocrView.tx, ty:ocrView.ty}};
+      e.preventDefault();
     });
-    window.addEventListener("pointerup", function(){ dragOcr = null; });
+    stage.addEventListener("pointermove", function(e){
+      var id = e.pointerId === undefined ? "mouse" : e.pointerId;
+      if(ocrPointers[id]) ocrPointers[id] = {x:e.clientX, y:e.clientY};
+      if(ocrPinch){
+        var pinch = ocrPinchState();
+        if(!pinch) return;
+        var start = ocrPinch, base = start.view;
+        // 指の間隔の変化をそのまま倍率にすると効きすぎるため指数で弱める
+        // （間隔2倍で約1.46倍）。拡大した状態でも相対的に細かく効く
+        var scale = base.scale * Math.pow(pinch.distance / start.distance, 0.55);
+        var imageX = (start.cx - base.tx) / base.scale;
+        var imageY = (start.cy - base.ty) / base.scale;
+        setOcrZoom(scale, imageX, imageY, pinch.cx, pinch.cy);
+        e.preventDefault();
+        return;
+      }
+      if(!ocrDrag || ocrDrag.pointerId !== id) return;
+      if(Math.hypot(e.clientX - ocrDrag.startX, e.clientY - ocrDrag.startY) > 8)
+        ocrDrag.moved = true;
+      if(ocrDrag.mode === "pan"){
+        if(ocrView.scale > 1){
+          ocrView.tx = ocrDrag.view.tx + e.clientX - ocrDrag.startX;
+          ocrView.ty = ocrDrag.view.ty + e.clientY - ocrDrag.startY;
+          layoutOcrView();
+        }
+        e.preventDefault();
+        return;
+      }
+      var p = ocrPoint(e);
+      var dx = p.fx - ocrDrag.startFx, dy = p.fy - ocrDrag.startFy;
+      var o = ocrDrag.orig, m = ocrDrag.mode, MIN = 0.08;
+      var r = {l:o.l, t:o.t, r:o.r, b:o.b};
+      if(m === "move"){
+        var w = o.r - o.l, h = o.b - o.t;
+        r.l = Math.min(1 - w, Math.max(0, o.l + dx));
+        r.t = Math.min(1 - h, Math.max(0, o.t + dy));
+        r.r = r.l + w; r.b = r.t + h;
+      } else {
+        if(m.indexOf("w") >= 0) r.l = Math.min(o.r - MIN, Math.max(0, o.l + dx));
+        if(m.indexOf("e") >= 0) r.r = Math.max(o.l + MIN, Math.min(1, o.r + dx));
+        if(m.indexOf("n") >= 0) r.t = Math.min(o.b - MIN, Math.max(0, o.t + dy));
+        if(m.indexOf("s") >= 0) r.b = Math.max(o.t + MIN, Math.min(1, o.b + dy));
+      }
+      ocrRect = r;
+      layoutOcrRect();
+      e.preventDefault();
+    });
+    function endPointer(e, cancelled){
+      var id = e.pointerId === undefined ? "mouse" : e.pointerId;
+      var wasPinch = !!ocrPinch;
+      delete ocrPointers[id];
+      if(wasPinch){
+        ocrPinch = null; ocrLastTap = null;
+        var ids = Object.keys(ocrPointers);
+        if(ids.length === 1){
+          var rest = ocrPointers[ids[0]];
+          ocrDrag = {pointerId:ids[0], mode:"pan", startX:rest.x, startY:rest.y,
+            startTime:Date.now(), moved:true,
+            view:{scale:ocrView.scale, tx:ocrView.tx, ty:ocrView.ty}};
+        } else ocrDrag = null;
+        return;
+      }
+      if(!ocrDrag || ocrDrag.pointerId !== id) return;
+      var drag = ocrDrag;
+      ocrDrag = null;
+      if(!cancelled && drag.mode === "pan" && !drag.moved &&
+          Date.now() - drag.startTime < 350){
+        var now = Date.now();
+        if(ocrLastTap && now - ocrLastTap.time < 400 &&
+            Math.hypot(e.clientX - ocrLastTap.x, e.clientY - ocrLastTap.y) < 48){
+          ocrLastTap = null;
+          if(ocrView.scale > 1.01) resetOcrView();
+          else {
+            var box = ocrStageBox();
+            var x = e.clientX - box.left, y = e.clientY - box.top;
+            setOcrZoom(2.5, x, y, x, y);
+          }
+        } else {
+          ocrLastTap = {time:now, x:e.clientX, y:e.clientY};
+        }
+      }
+    }
+    stage.addEventListener("pointerup", function(e){ endPointer(e, false); });
+    stage.addEventListener("pointercancel", function(e){ endPointer(e, true); });
+    document.querySelector(".ocr-zoom-btns").addEventListener("pointerdown", function(e){
+      e.stopPropagation();
+    });
+    $("ocrZoomIn").addEventListener("click", function(){ zoomOcrBy(1.25); });
+    $("ocrZoomOut").addEventListener("click", function(){ zoomOcrBy(1 / 1.25); });
+    window.addEventListener("resize", function(){
+      if(!$("ocrCrop").hidden) layoutOcrRect();
+    });
   })();
   $("ocrCropTop").addEventListener("click", function(){
     ocrRect = {l:0.03,t:0.02,r:0.97,b:0.50}; layoutOcrRect();
@@ -1080,25 +1491,31 @@
       rows.push({no:no, name:name});
     });
     if(!rows.length){ alert("登録する行がありません。"); return; }
-    if(rows.length > 5){
-      alert("登録できるのは5人までです（" + rows.length + "行あります）。行を減らしてください。");
-      return;
-    }
     var teamLabel = ocrTeam === "b" ? "味方（青）" : "相手（赤）";
     var hasExisting = pieces.some(function(p){
-      return !p.ball && p.id.charAt(0) === ocrTeam && (p.name || p.number);
+      return !p.ball && playerTeam(p.id) === ocrTeam && (p.name || p.number);
     });
     if(hasExisting && !confirm(teamLabel + "には既に名前・背番号が入っています。読み取った " +
         rows.length + " 人で置き換えますか？")) return;
-    for(var i=0;i<5;i++){
-      var id = ocrTeam + i;
-      if(rows[i]) setMember(id, rows[i].name, rows[i].no);
-      else setMember(id, "", "");
-    }
-    applyRoster([]);
+    var list = [], counts = rosterCountsCopy(), sourceByNewId = {};
+    pieces.forEach(function(p){
+      if(p.ball || playerTeam(p.id) === ocrTeam) return;
+      list.push({id:p.id, name:p.name || "", number:p.number || "",
+                 hidden:!!p.hidden});
+      sourceByNewId[p.id] = p.id;
+    });
+    rows.forEach(function(row, index){
+      // 人数に上限なし。初期表示は最初の5人で、残りは余白へ入れる
+      list.push({id:ocrTeam + index, name:row.name, number:row.no,
+                 hidden:index >= DEFAULT_VISIBLE_COUNT});
+    });
+    counts[ocrTeam] = rows.length;
+    applyRosterReplacement(list, counts, sourceByNewId);
     $("ocrConfirm").hidden = true;
     draw();
-    setStatus(teamLabel + "に " + rows.length + " 人を登録しました。");
+    setStatus(teamLabel + "に " + rows.length + " 人を登録しました" +
+      (rows.length > DEFAULT_VISIBLE_COUNT
+        ? "（最初の5人を表示、残りはコート下の余白です）。" : "。"));
   });
 
   window.onOcrResult = function(json){
@@ -1170,7 +1587,7 @@
     {until:12000, title:"動画で送る・保存",
      text:"「動画で送る」でMP4動画にしてLINEなどへ送れます。名前を付けて保存もできます。"},
     {until:15000, title:"名前も入れられます",
-     text:"「メンバーを手入力」や「メンバー表を取り込む」で、選手名・背番号を入れられます。"}
+     text:"「メンバーを手入力」や「メンバー表を取り込む」で、選手名・背番号を入れられます。人数も増やせて、表示する選手を選べます。"}
   ];
   var GUIDE_TOTAL_MS = GUIDE_SCENES[GUIDE_SCENES.length - 1].until;
   var guideStep = -1, guideSnapshot = null, guideRaf = null, guideStartAt = 0, guidePlaying = false;
@@ -1234,7 +1651,7 @@
     if(guideRaf) cancelAnimationFrame(guideRaf);
     guideRaf = null; guidePlaying = false; guideStep = GUIDE_SCENES.length;
     $("guideTitle").textContent = "案内はおわりです";
-    $("guideText").textContent = "自由に作戦を作ってみてください。設定からいつでも見直せます。";
+    $("guideText").textContent = "自由に作戦を作ってみてください。";
     $("guideStepLabel").textContent = "初回案内";
     $("guideProgressBar").style.width = "100%";
     $("btnGuideClose").textContent = "わかった";
@@ -1251,6 +1668,10 @@
     mode = "idle"; court = "half";
     $("btnHalf").className = "active"; $("btnFull").className = "";
     pieces = initialPieces(); drag = null;
+    pieces.forEach(function(p){
+      if(!p.ball) p.hidden = playerIndex(p.id) >= DEFAULT_VISIBLE_COUNT;
+    });
+    placeHiddenOnBench();
     resize(); refreshButtons();
     $("guide").hidden = false;
     guidePlay();
@@ -1273,20 +1694,164 @@
     resize(); refreshButtons();
     setStatus("自由に作戦を作ってみてください。");
   }
-  $("btnGuide").addEventListener("click", startGuide);
   $("btnGuideClose").addEventListener("click", endGuide);
   $("btnGuideReplay").addEventListener("click", function(){
-    pieces = initialPieces(); guidePlay();
+    pieces = initialPieces();
+    pieces.forEach(function(p){
+      if(!p.ball) p.hidden = playerIndex(p.id) >= DEFAULT_VISIBLE_COUNT;
+    });
+    placeHiddenOnBench();
+    guidePlay();
   });
-  $("btnHelp").addEventListener("click", function(){
-    var box = $("helpBox"); box.hidden = !box.hidden;
+  // ---- 設定：テーマカラー（柄つき）と背景カスタマイズ ----
+  /* スコアシートアプリと同じ柄・同じ考え方。変えるのは一番後ろの背景だけ。
+     テーマ（柄）と背景（色・写真）はどちらか一方を最後に選んだ方が効く。
+     設定は端末内（localStorage）にだけ保存する。写真は外へ送らない。 */
+  var THEME_KEY = "kantan-sakusen-theme-v1";
+  var BG_KEY = "kantan-sakusen-bg-v1";
+  var THEME_NAMES = ["asanoha","ichimatsu","shippou","kikkou","stripe","dot","argyle","chevron"];
+  var themeName = "";
+  try {
+    var themeRaw = localStorage.getItem(THEME_KEY);
+    if(themeRaw && THEME_NAMES.indexOf(themeRaw) >= 0) themeName = themeRaw;
+  } catch(e){}
+  var bgSetting = {kind:"default", color:"", data:"", overlay:65};
+  try {
+    var bgParsed = JSON.parse(localStorage.getItem(BG_KEY) || "null");
+    if(bgParsed && (bgParsed.kind === "color" || bgParsed.kind === "image")){
+      bgSetting = {kind:bgParsed.kind, color:bgParsed.color || "",
+        data:bgParsed.data || "",
+        overlay:Math.min(85, Math.max(40, Number(bgParsed.overlay) || 65))};
+    }
+  } catch(e){}
+  function saveBgSetting(){
+    try { localStorage.setItem(BG_KEY, JSON.stringify(bgSetting)); } catch(e){}
+  }
+  function applyAppearance(){
+    var b = document.body;
+    if(themeName) b.setAttribute("data-theme", themeName);
+    else b.removeAttribute("data-theme");
+    b.style.backgroundImage = ""; b.style.backgroundColor = "";
+    b.style.backgroundSize = ""; b.style.backgroundPosition = "";
+    b.style.backgroundRepeat = ""; b.style.backgroundAttachment = "";
+    if(bgSetting.kind === "color" && bgSetting.color){
+      b.style.backgroundColor = bgSetting.color;
+    } else if(bgSetting.kind === "image" && bgSetting.data){
+      var a = bgSetting.overlay / 100;
+      b.style.backgroundColor = "#1a1c53";
+      b.style.backgroundImage = "linear-gradient(rgba(10,11,40," + a + "), rgba(10,11,40," + a + ")), url(\"" + bgSetting.data + "\")";
+      b.style.backgroundSize = "cover";
+      b.style.backgroundPosition = "center center";
+      b.style.backgroundRepeat = "no-repeat";
+      b.style.backgroundAttachment = "fixed";
+    }
+    document.querySelectorAll(".theme-swatch").forEach(function(sw){
+      var v = sw.getAttribute("data-theme");
+      sw.classList.toggle("selected",
+        bgSetting.kind === "default" &&
+        ((themeName === "" && v === "default") || v === themeName));
+    });
+    document.querySelectorAll(".bg-swatch").forEach(function(sw){
+      var v = sw.getAttribute("data-bg");
+      sw.classList.toggle("selected",
+        (bgSetting.kind === "default" && !themeName && v === "default") ||
+        (bgSetting.kind === "color" && v === bgSetting.color));
+    });
+    var ov = $("bgOverlay"); if(ov) ov.value = bgSetting.overlay;
+    var ovv = $("bgOverlayVal"); if(ovv) ovv.textContent = bgSetting.overlay + "%";
+    var st = $("bgStatus");
+    if(st) st.textContent = "現在の背景：" + (bgSetting.kind === "image"
+      ? "写真（黒かぶせ " + bgSetting.overlay + "%）"
+      : bgSetting.kind === "color" ? "色（" + bgSetting.color + "）"
+      : themeName ? "テーマカラー" : "デフォルト");
+  }
+  $("themeSwatches").addEventListener("click", function(ev){
+    var btn = ev.target.closest ? ev.target.closest(".theme-swatch") : null;
+    if(!btn) return;
+    var v = btn.getAttribute("data-theme");
+    themeName = THEME_NAMES.indexOf(v) >= 0 ? v : "";
+    bgSetting = {kind:"default", color:"", data:"", overlay:bgSetting.overlay || 65};
+    try { localStorage.setItem(THEME_KEY, themeName); } catch(e){}
+    saveBgSetting(); applyAppearance();
   });
+  $("bgSwatches").addEventListener("click", function(ev){
+    var btn = ev.target.closest ? ev.target.closest(".bg-swatch") : null;
+    if(!btn) return;
+    var v = btn.getAttribute("data-bg");
+    themeName = "";
+    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
+    bgSetting = v === "default"
+      ? {kind:"default", color:"", data:"", overlay:bgSetting.overlay || 65}
+      : {kind:"color", color:v, data:"", overlay:bgSetting.overlay || 65};
+    saveBgSetting(); applyAppearance();
+  });
+  var bgBusy = false;
+  function setBgBusy(on){
+    bgBusy = on;
+    $("btnBgPick").disabled = on; $("btnBgReset").disabled = on;
+    $("btnBgPick").textContent = on ? "⏳ 処理中…" : "🖼 写真から選ぶ";
+  }
+  window.__bgPicked = function(dataUrl){
+    setBgBusy(false);
+    if(!dataUrl) return;
+    themeName = "";
+    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
+    bgSetting = {kind:"image", color:"", data:dataUrl, overlay:bgSetting.overlay || 65};
+    saveBgSetting(); applyAppearance();
+  };
+  $("btnBgPick").addEventListener("click", function(){
+    if(bgBusy) return;
+    setBgBusy(true);
+    if(window.AndroidBg && window.AndroidBg.pickImage){
+      window.AndroidBg.pickImage();
+    } else {
+      $("bgFileInput").click();
+      // ブラウザでキャンセルされた場合は focus 復帰で処理中を終わらせる
+      window.addEventListener("focus", function once(){
+        window.removeEventListener("focus", once);
+        setTimeout(function(){ if(bgBusy) setBgBusy(false); }, 400);
+      });
+    }
+  });
+  $("bgFileInput").addEventListener("change", function(){
+    var f = this.files && this.files[0];
+    this.value = "";
+    if(!f){ setBgBusy(false); return; }
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function(){
+      var scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+      var c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      window.__bgPicked(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); setBgBusy(false); };
+    img.src = url;
+  });
+  $("btnBgReset").addEventListener("click", function(){
+    themeName = "";
+    try { localStorage.setItem(THEME_KEY, ""); } catch(e){}
+    bgSetting = {kind:"default", color:"", data:"", overlay:65};
+    saveBgSetting(); applyAppearance();
+  });
+  $("bgOverlay").addEventListener("input", function(){
+    bgSetting.overlay = Math.min(85, Math.max(40, Number(this.value) || 65));
+    saveBgSetting(); applyAppearance();
+  });
+  applyAppearance();
+
+  // ---- 設定：アプリ情報（使い方・プライバシーは外ページ、スコアシートと同じ並び） ----
+  var HELP_URL = "https://k3286.github.io/kantan-sakusen-board/help.html";
+  var PRIVACY_URL = "https://k3286.github.io/kantan-sakusen-board/privacy-policy.html";
   function openExternal(url){
     if(window.AndroidLink && window.AndroidLink.open) window.AndroidLink.open(url);
     else window.open(url, "_blank");
   }
-  $("linkFeedback").addEventListener("click", function(){
-    openExternal(FEEDBACK_URL);
+  [["linkHelp", HELP_URL], ["linkPrivacy", PRIVACY_URL],
+   ["linkFeedback", FEEDBACK_URL]].forEach(function(pair){
+    $(pair[0]).addEventListener("click", function(){ openExternal(pair[1]); });
   });
   $("settingsVersion").textContent = APP_VERSION;
   if(!localStorage.getItem(LS_GUIDE)) startGuide();
@@ -1299,20 +1864,36 @@
   var UPDATE_INFO_URL = "https://k3286.github.io/kantan-sakusen-board/version.json";
   var UPDATE_DISMISS_KEY = "kantan-sakusen-board-update-dismissed";
 
-  function checkForUpdate(){
-    if(!window.fetch) return Promise.resolve();
+  function checkForUpdate(manual){
+    var statusEl2 = $("updateCheckStatus");
+    if(manual && statusEl2) statusEl2.textContent = "確認しています…";
+    if(!window.fetch){
+      if(manual && statusEl2) statusEl2.textContent = "確認できませんでした。";
+      return Promise.resolve();
+    }
     return fetch(UPDATE_INFO_URL + "?t=" + Date.now(), {cache:"no-store"})
       .then(function(r){ return r.json(); })
       .then(function(info){
-        if(!info || typeof info.versionCode !== "number") return;
-        if(info.versionCode <= APP_VERSION_CODE) return;
+        if(!info || typeof info.versionCode !== "number"){
+          if(manual && statusEl2) statusEl2.textContent = "確認できませんでした。";
+          return;
+        }
+        if(info.versionCode <= APP_VERSION_CODE){
+          if(manual && statusEl2)
+            statusEl2.textContent = "最新版です（バージョン " + APP_VERSION + "）。";
+          return;
+        }
+        if(manual && statusEl2)
+          statusEl2.textContent = "新しいバージョン " + (info.versionName || "") + " があります。";
         var dismissed = 0;
         try { dismissed = parseInt(localStorage.getItem(UPDATE_DISMISS_KEY) || "0", 10) || 0; }
         catch(e){ /* ignore */ }
-        if(dismissed >= info.versionCode) return;
+        if(dismissed >= info.versionCode && !manual) return;
         showUpdateBanner(info);
       })
-      .catch(function(){ /* 取得できないときは何もしない（通常どおり始まる） */ });
+      .catch(function(){
+        if(manual && statusEl2) statusEl2.textContent = "確認できませんでした。通信状態を確かめてください。";
+      });
   }
 
   function showUpdateBanner(info){
@@ -1349,12 +1930,13 @@
   }
   window.__update = {checkForUpdate:checkForUpdate, showUpdateBanner:showUpdateBanner,
     UPDATE_INFO_URL:UPDATE_INFO_URL, UPDATE_DISMISS_KEY:UPDATE_DISMISS_KEY};
-  window.addEventListener("load", function(){ setTimeout(checkForUpdate, 1500); });
+  window.addEventListener("load", function(){ setTimeout(function(){ checkForUpdate(false); }, 1500); });
+  $("btnCheckUpdate").addEventListener("click", function(){ checkForUpdate(true); });
 
   resize(); refreshButtons(); renderList(); updateBannerVisibility();
   // テスト用フック（レンダーテストから状態を確認する）
   window.__sakusen = {
-    version: APP_VERSION, versionCode: APP_VERSION_CODE, feedbackUrl: FEEDBACK_URL,
+    version: APP_VERSION, versionCode: APP_VERSION_CODE, feedbackUrl: FEEDBACK_URL, helpUrl: HELP_URL, privacyUrl: PRIVACY_URL,
     ocrParse: function(lines){
       var rows = [], raw = [];
       ocrGroupRows(lines).forEach(function(cells){
@@ -1366,10 +1948,12 @@
     state: function(){ return {mode:mode, court:court, frames:frames.length,
       pieces:pieces.length, tab:curTab, courtW:courtW(), courtH:courtH(),
       canvasW:canvas.clientWidth, canvasH:canvas.clientHeight,
-      players:rosterList(), showName:showName, guideStep:guideStep,
-      viewH:viewH(), benchH:BENCH_H,
-      playerShape:{halfW:PLAYER_HW, halfH:PLAYER_HH},
-      pos:pieces.map(function(p){ return {id:p.id,x:p.x,y:p.y}; }),
+      players:rosterList(), rosterCounts:rosterCountsCopy(),
+      showName:showName, guideStep:guideStep,
+      viewH:viewH(), benchH:BENCH_H, viewScaleY:viewScaleY(), displayH:displayH(),
+      playerShape:{halfW:PLAYER_HW, halfH:PLAYER_HH}, ocrRect:Object.assign({}, ocrRect), ocrView:Object.assign({}, ocrView), theme:themeName, bg:{kind:bgSetting.kind, color:bgSetting.color, overlay:bgSetting.overlay},
+      pos:pieces.map(function(p){ return {id:p.id,x:p.x,y:p.y,label:p.label,
+        hidden:!!p.hidden, benchScale:p.benchScale || 0.72}; }),
       banner: AD_TABS.indexOf(curTab) >= 0}; }
   };
 })();

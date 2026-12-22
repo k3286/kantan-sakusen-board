@@ -38,7 +38,7 @@
     <button id="btnMemberOpen" type="button">✏️ メンバーを手入力</button>
     <button id="btnOcrOpen" type="button">📷 メンバー表を取り込む</button>
   </div>
-  <p class="hint">「記録」→選手を動かす→止める→「再生」で確認、「動画で送る」でMP4にして送れます。選手タップで名前・背番号を直せます。</p>
+  <p class="hint">「記録」→動かす→止める→「再生」で確認、「動画で送る」でMP4に。選手タップで名前・背番号を直せます。</p>
 </section>
 
 <section id="tab-list" class="tab">
@@ -48,28 +48,50 @@
 </section>
 
 <section id="tab-settings" class="tab">
+  <h2>テーマカラー</h2>
+  <p class="settings-hint">アプリの背景の色と柄を選べます。コートや白いカードの部分は変わりません。設定はこの端末にだけ保存されます。</p>
+  <div class="theme-swatches" id="themeSwatches">
+      <button type="button" class="theme-swatch" data-theme="default">デフォルト</button>
+      <button type="button" class="theme-swatch" data-theme="asanoha">麻の葉</button>
+      <button type="button" class="theme-swatch" data-theme="ichimatsu">市松</button>
+      <button type="button" class="theme-swatch" data-theme="shippou">七宝</button>
+      <button type="button" class="theme-swatch" data-theme="kikkou">亀甲</button>
+      <button type="button" class="theme-swatch" data-theme="stripe">ストライプ</button>
+      <button type="button" class="theme-swatch" data-theme="dot">ドット</button>
+      <button type="button" class="theme-swatch" data-theme="argyle">アーガイル</button>
+      <button type="button" class="theme-swatch" data-theme="chevron">シェブロン</button>
+  </div>
+  <h2>画面・背景</h2>
+  <p class="settings-hint">変えるのは、画面いちばん後ろの背景だけです。写真を選んだ場合は、黒をうっすら重ねて文字を読みやすくします。</p>
+  <div class="bg-swatches" id="bgSwatches">
+      <button type="button" class="bg-swatch" data-bg="default" style="background:#1a1c53">デフォルト</button>
+      <button type="button" class="bg-swatch" data-bg="#111827" style="background:#111827">黒</button>
+      <button type="button" class="bg-swatch" data-bg="#14532d" style="background:#14532d">緑</button>
+      <button type="button" class="bg-swatch" data-bg="#7f1d1d" style="background:#7f1d1d">赤</button>
+      <button type="button" class="bg-swatch" data-bg="#713f12" style="background:#713f12">茶</button>
+      <button type="button" class="bg-swatch" data-bg="#334155" style="background:#334155">グレー</button>
+      <button type="button" class="bg-swatch" data-bg="#581c87" style="background:#581c87">紫</button>
+      <button type="button" class="bg-swatch" data-bg="#831843" style="background:#831843">ピンク</button>
+  </div>
+  <div class="bg-actions">
+    <button id="btnBgPick" type="button">🖼 写真から選ぶ</button>
+    <button id="btnBgReset" type="button">背景をリセット</button>
+  </div>
+  <input type="file" id="bgFileInput" accept="image/*" style="display:none">
+  <label class="bg-slider">写真の黒かぶせ
+    <input type="range" id="bgOverlay" min="40" max="85" step="1" value="65">
+    <span id="bgOverlayVal">65%</span>
+  </label>
+  <p class="settings-hint" id="bgStatus"></p>
   <h2>アプリ情報</h2>
   <div class="info-list">
     <div class="info-row"><span>バージョン</span><span class="info-val" id="settingsVersion"></span></div>
-    <button type="button" class="info-row info-link" id="btnGuide">初回案内をもう一度見る<span class="info-chev">›</span></button>
-    <button type="button" class="info-row info-link" id="btnHelp">使い方<span class="info-chev">›</span></button>
+    <button type="button" class="info-row info-link" id="linkHelp">使い方（ヘルプ）<span class="info-chev">›</span></button>
+    <button type="button" class="info-row info-link" id="linkPrivacy">プライバシーポリシー<span class="info-chev">›</span></button>
     <button type="button" class="info-row info-link" id="linkFeedback">フィードバックを送る<span class="info-chev">›</span></button>
+    <button type="button" class="info-row info-link" id="btnCheckUpdate">更新を確認する<span class="info-chev">›</span></button>
   </div>
-  <div id="helpBox" hidden>
-    <p>①「記録」を押して、選手やボールを指で動かします。ボールの近くにいる選手を動かすと、ボールも一緒についてきます。ボールを直接動かせば、ボールだけを動かせます。</p>
-    <p>②もう一度押して記録を止め、「再生」で動きを確認します。</p>
-    <p>③「動画で送る」を押すとMP4動画になり、LINEなどへ送れます。</p>
-    <p>④名前を付けて「作戦を保存」すると、作戦一覧からいつでも開けます。</p>
-    <p>選手はタンクトップ型ユニフォームの形（脇に白いライン）で表示され、背番号は中央に大きく、名前は下に出ます。選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。名前を出したくないときは、「メンバーを手入力」の「選手名を表示する」を消してください。ボードと動画で名前だけ隠れ、背番号はそのまま出ます（名前のデータは消えません）。</p>
-    <p>「メンバーを手入力」を押すと、味方（青）5人・相手（赤）5人の名前と背番号を一覧でまとめて入力・編集できます。空欄のままでも大丈夫です。各選手の「表示／非表示」で、5対5より少ない人数にもできます。非表示の選手はコート下の余白へ出ます（余白の選手をコートへドラッグしても戻せます。コートの選手を余白へドラッグしても出せます）。入力したら「保存する」を押してください。</p>
-    <p>ボールを持っている選手を2回タップしてそのままドラッグすると、選手は動かさずボールだけを動かせます。</p>
-    <p>「メンバー表を取り込む」では、紙のメンバー表を撮影するか写真を選ぶと、名前と背番号を読み取って取り込めます。読み取る範囲を選んでから読み取り、確認画面で直してから登録します。読み取れた分だけ取り込むので、足りないところは手で直してください。認識は端末の中で行い、写真や名前を外へ送ることはありません。</p>
-    <p>ハーフコートは縦向き（上がゴール）、フルコートは左右にゴールです。コートの線は公式コートの実寸比（3ポイントはリング中心から6.75m、コーナーはサイドラインから0.9m）で描いています。コートの下には、選手を一時的に出しておける余白があります。</p>
-    <p>「作戦一覧」と「設定」の画面の下には、広告（バナー）が表示されます。ボード画面には表示されません。</p>
-    <p>新しいバージョンがあるときは、起動時に画面の上にお知らせが出ます。確認のためバージョン情報だけを取得し、個人情報は送りません。</p>
-    <p>初回は、使い方を自動で動くアニメーションで見せます（途中でスキップできます）。設定の「初回案内をもう一度見る」で、いつでも見直せます。</p>
-    <p>分からない場合は、設定の「フィードバックを送る」からどうぞ。</p>
-  </div>
+  <p class="settings-hint" id="updateCheckStatus"></p>
   <p class="note">リンクはブラウザで開きます。感想・不具合・ご要望は「フィードバックを送る」からどうぞ。</p>
 </section>
 
@@ -107,16 +129,18 @@
       <span class="toggle-text">選手名を表示する<span class="toggle-note">ボードと動画の名前だけ隠れます</span></span>
       <span class="switch"><input type="checkbox" id="toggleShowName" checked><span class="switch-track" aria-hidden="true"></span></span>
     </label>
-    <p class="modal-note">空欄でも大丈夫です。「非表示」の選手はコート下の余白へ出ます。</p>
+    <p class="modal-note">人数に上限はありません。「＋メンバーを足す」で増やし、表示する選手を選べます（初期は各チーム5人表示）。</p>
     <section class="member-section blue">
-      <h3 class="member-head"><span class="team-dot blue"></span>味方（青）</h3>
-      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span></div>
+      <h3 class="member-head"><span class="team-dot blue"></span>味方（青）<span class="member-count" id="memberBlueCount"></span></h3>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span><span></span></div>
       <div id="memberBlue"></div>
+      <button id="memberAddBlue" type="button" class="member-add">＋ メンバーを足す</button>
     </section>
     <section class="member-section red">
-      <h3 class="member-head"><span class="team-dot red"></span>相手（赤）</h3>
-      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span></div>
+      <h3 class="member-head"><span class="team-dot red"></span>相手（赤）<span class="member-count" id="memberRedCount"></span></h3>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span><span></span></div>
       <div id="memberRed"></div>
+      <button id="memberAddRed" type="button" class="member-add">＋ メンバーを足す</button>
     </section>
     <div class="modal-btns">
       <button id="memberClear" type="button" class="danger">全部消す</button>
@@ -145,8 +169,12 @@
 <div id="ocrCrop" class="modal" hidden>
   <div class="modal-card wide">
     <h2>読み取る範囲</h2>
-    <p class="modal-note">枠をドラッグで動かし、右下のつまみで大きさを変えられます。片方のチームの選手表だけを囲むと読み取りやすくなります。</p>
-    <div id="ocrStage"><img id="ocrImg" alt="メンバー表の写真"><div id="ocrRect"><div id="ocrHandle"></div></div></div>
+    <p class="modal-note">枠はドラッグで動かせ、四隅と辺のつまみで大きさを変えられます。写真は2本指のピンチや右下の＋／−ボタンで拡大・縮小でき、拡大中は枠の外側をドラッグすると表示位置を動かせます（枠の外側をダブルタップすると拡大が戻ります）。片方のチームの選手表だけを囲むと読み取りやすくなります。</p>
+    <div id="ocrStage"><div id="ocrZoom"><img id="ocrImg" alt="メンバー表の写真"><div id="ocrRect"><span class="ocr-handle" data-handle="nw"></span><span class="ocr-handle" data-handle="n"></span><span class="ocr-handle" data-handle="ne"></span><span class="ocr-handle" data-handle="e"></span><span class="ocr-handle" data-handle="se"></span><span class="ocr-handle" data-handle="s"></span><span class="ocr-handle" data-handle="sw"></span><span class="ocr-handle" data-handle="w"></span></div></div>
+      <div class="ocr-zoom-btns">
+        <button id="ocrZoomIn" type="button" aria-label="拡大">＋</button>
+        <button id="ocrZoomOut" type="button" aria-label="縮小">−</button>
+      </div></div>
     <div class="modal-btns">
       <button id="ocrCropTop" type="button">上半分</button>
       <button id="ocrCropBottom" type="button">下半分</button>
@@ -163,7 +191,7 @@
 <div id="ocrConfirm" class="modal" hidden>
   <div class="modal-card wide">
     <h2>読み取り結果の確認</h2>
-    <p class="modal-note">読み取れた分だけ入っています。間違いは直してから登録してください（最大5人）。</p>
+    <p class="modal-note">読み取れた分だけ入っています。間違いは直してから登録してください。人数に上限はなく、登録後は最初の5人を表示し、残りはコート下の余白へ入ります（あとで表示選手を変更できます）。</p>
     <div class="team-switch" role="group" aria-label="登録先">
       <button id="ocrConfirmBlue" type="button" class="active">味方（青）</button>
       <button id="ocrConfirmRed" type="button">相手（赤）</button>
