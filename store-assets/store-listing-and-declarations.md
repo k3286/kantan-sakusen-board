@@ -102,7 +102,7 @@
 ## v1.16（versionCode 17）提出準備
 - 変更点: フルコートを上下に広げて表示、初期背番号4から、設定の初回案内を削除（初回自動表示は維持）、使い方は外部ヘルプページ、設定をスコアシートアプリと同じ並び・文言に統一、テーマカラー／背景カスタマイズ、メンバー表の範囲選択をピンチ等で相対拡大、メンバー人数上限なし（初期表示は各チーム5人）
 - GitHubへ反映するもの: README、docs/help.html、docs/privacy-policy.html、docs/images/一式（icon / screenshot-half / full / member / member-many / guide / settings）。ヘルプリンクが開けるよう、Play公開前または同時にPagesへ反映する
-- docs/version.json はPlay公開後に16/1.15から17/1.16へ上げる（提出前・審査中は上げない）
+- docs/version.json は17/1.16（v1.16本番公開後に上げ済み）
 - 端末対象はスコアシートアプリと同じ形を維持し、Google Play Games on PCが対象に入っていないか提出時に再確認する
 - 公開後にダッシュボードをv1.16へ更新する
 

@@ -139,7 +139,7 @@ node tactics-board/test_tactics_unlimited_members.mjs  # メンバー人数上�
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  現在は v1.15（versionCode 16）本番公開後の
-  `{"versionCode":16,"versionName":"1.15"}` です。
+  現在は v1.16（versionCode 17）本番公開後の
+  `{"versionCode":17,"versionName":"1.16"}` です。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
