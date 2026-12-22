@@ -141,8 +141,9 @@ node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ�
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  現在は v1.16（versionCode 17）本番公開後の
-  `{"versionCode":17,"versionName":"1.16"}` です。
-  v1.18（versionCode 19）は本番公開後に `{"versionCode":19,"versionName":"1.18"}` へ上げます。
+  現在は v1.17（versionCode 18）本番公開後の
+  `{"versionCode":18,"versionName":"1.17"}` です。
+  v1.18（versionCode 19、初回案内削除）は審査中で、本番公開後に
+  `{"versionCode":19,"versionName":"1.18"}` へ上げて読み戻し確認します。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
