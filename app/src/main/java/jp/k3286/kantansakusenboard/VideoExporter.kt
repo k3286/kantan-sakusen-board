@@ -31,7 +31,8 @@ import kotlin.math.sqrt
  *   "players":[{"id":"b0","name":"...","number":"7"},...],"showName":true}
  * コート座標（実寸比×5）: フル 140x75（左右にゴール）、
  * ハーフ 75x70 の縦向き（上がゴール）。背番号は常に描き、選手名は
- * showName（設定「選手名を表示する」、既定 true）が true のときだけ描く。
+ * showName（メンバー手入力「選手名を表示する」、既定 true）が true のときだけ描く。
+ * コート下の余白も描く。
  */
 object VideoExporter {
 
@@ -44,6 +45,7 @@ object VideoExporter {
     private const val PLAYER_SCALE = 0.8 // 大きすぎないサイズに
     private const val PLAYER_HW = 3.35 * PLAYER_SCALE
     private const val PLAYER_HH = 4.7 * PLAYER_SCALE
+    private const val BENCH_H = 15.0 // コート下の余白（JS側と同じ）
 
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
     private data class PlayerInfo(val name: String, val number: String)
@@ -83,7 +85,7 @@ object VideoExporter {
 
         // 動画サイズ（偶数ピクセル必須）
         val width = if (full) 1120 else 840
-        val height = (width * courtH / courtW).toInt() / 2 * 2
+        val height = (width * (courtH + BENCH_H) / courtW).toInt() / 2 * 2
 
         val format = MediaFormat.createVideoFormat(
             MediaFormat.MIMETYPE_VIDEO_AVC, width, height
@@ -199,11 +201,12 @@ object VideoExporter {
         showName: Boolean
     ) {
         fun sx(x: Double) = (x / courtW * width).toFloat()
-        fun sy(y: Double) = (y / courtH * height).toFloat()
+        fun sy(y: Double) = (y / (courtH + BENCH_H) * height).toFloat()
         fun sr(r: Double) = (r / courtW * width).toFloat()
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        drawWood(canvas, paint, width, height, full)
+        drawWood(canvas, paint, width, (height * courtH / (courtH + BENCH_H)).toInt(), full)
+        drawBench(canvas, paint, width, height, courtW, courtH, ::sx, ::sy, ::sr)
         // ライン（アイコン仕様: 白線・実寸比・破線FTアーク・小さいセンターサークル）
         paint.style = Paint.Style.STROKE
         paint.color = Color.WHITE
@@ -248,9 +251,11 @@ object VideoExporter {
                 canvas.drawLine(x - br, y, x + br, y, paint)
                 canvas.drawLine(x, y - br, x, y + br, paint)
             } else {
-                drawPlayer(canvas, paint, id, x, y, width, players[id], ::sr)
+                val onBench = py > courtH
+                drawPlayer(canvas, paint, id, x, y, width, players[id], ::sr,
+                    if (onBench) 0.72 else 1.0)
                 val name = players[id]?.name.orEmpty()
-                if (showName && name.isNotEmpty()) {
+                if (showName && name.isNotEmpty() && !onBench) {
                     drawName(canvas, paint, name, x, y + sr(PLAYER_HH), width, height, ::sr)
                 }
                 paint.isFakeBoldText = false
@@ -259,8 +264,9 @@ object VideoExporter {
     }
 
     /** タンクトップ型ユニフォームの輪郭（肩は平ら、首元は深いU字、脇〜裾はまっすぐ） */
+    private var uniformScale = PLAYER_SCALE
     private fun uniformPath(x: Float, y: Float, sr: (Double) -> Float): Path {
-        val u = sr(PLAYER_SCALE)
+        val u = sr(uniformScale)
         fun px(v: Double) = x + (v * u).toFloat()
         fun py(v: Double) = y + (v * u).toFloat()
         return Path().apply {
@@ -286,7 +292,7 @@ object VideoExporter {
     private fun drawUniformTrim(
         canvas: Canvas, paint: Paint, x: Float, y: Float, sr: (Double) -> Float
     ) {
-        val u = sr(PLAYER_SCALE)
+        val u = sr(uniformScale)
         canvas.save()
         canvas.clipPath(uniformPath(x, y, sr))
         paint.style = Paint.Style.STROKE
@@ -308,9 +314,10 @@ object VideoExporter {
 
     private fun drawPlayer(
         canvas: Canvas, paint: Paint, id: String, x: Float, y: Float,
-        width: Int, info: PlayerInfo?, sr: (Double) -> Float
+        width: Int, info: PlayerInfo?, sr: (Double) -> Float, scale: Double = 1.0
     ) {
-        val u = sr(PLAYER_SCALE)
+        uniformScale = PLAYER_SCALE * scale
+        val u = sr(uniformScale)
         val path = uniformPath(x, y, sr)
         paint.style = Paint.Style.FILL
         paint.color = Color.parseColor(if (id.startsWith("b")) "#2563eb" else "#dc2626")
@@ -329,10 +336,28 @@ object VideoExporter {
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = sr((when { label.length >= 3 -> 3.2; label.length == 2 -> 4.0; else -> 4.6 }) * PLAYER_SCALE)
+        paint.textSize = sr((when { label.length >= 3 -> 3.2; label.length == 2 -> 4.0; else -> 4.6 }) * uniformScale)
         paint.isFakeBoldText = true
         val baseline = y + 1.15f * u - (paint.descent() + paint.ascent()) / 2
         canvas.drawText(label, x, baseline, paint)
+        uniformScale = PLAYER_SCALE
+    }
+
+    /** コート下の余白（JS側 drawBench と同じ） */
+    private fun drawBench(
+        canvas: Canvas, paint: Paint, width: Int, height: Int,
+        courtW: Double, courtH: Double,
+        sx: (Double) -> Float, sy: (Double) -> Float, sr: (Double) -> Float
+    ) {
+        val top = sy(courtH)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor("#1a1c53")
+        canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.argb(140, 255, 255, 255)
+        paint.strokeWidth = max(1.5f, sr(0.5))
+        canvas.drawLine(0f, top, width.toFloat(), top, paint)
+        canvas.drawLine(width / 2f, top, width / 2f, height.toFloat(), paint)
     }
 
     private fun drawName(
@@ -340,7 +365,7 @@ object VideoExporter {
         x: Float, yTop: Float, width: Int, height: Int, sr: (Double) -> Float
     ) {
         val name = if (rawName.length > 8) rawName.substring(0, 8) else rawName
-        val fs = max(11f, sr(3.1))
+        val fs = max(9f, sr(2.3))
         paint.textSize = fs
         paint.isFakeBoldText = true
         val tw = paint.measureText(name)
@@ -454,7 +479,7 @@ object VideoExporter {
         // 3ポイント（リング中心から6.75m=33.75、コーナーはサイドから0.9m）
         val hoopU = 7.875
         val r3 = 33.75
-        val cornerV = 33.0
+        val cornerV = 30.0 // サイドラインから0.9m=4.5内側
         val cornerU = hoopU + sqrt(r3 * r3 - cornerV * cornerV)
         pathOf(listOf(map(0.0, -cornerV), map(cornerU, -cornerV)))
         pathOf(listOf(map(0.0, cornerV), map(cornerU, cornerV)))
@@ -465,6 +490,8 @@ object VideoExporter {
             v += 1.5
         }
         pathOf(pts)
+        // ノーチャージセミサークル: リング中心から1.25m=6.25
+        pathOf(arc(hoopU, 0.0, 6.25, -Math.PI / 2, Math.PI / 2))
         // バックボードとリング（アイコンと同じ線の記号）
         pathOf(listOf(map(6.0, -4.5), map(6.0, 4.5)))
         pathOf(listOf(map(6.0, 0.0), map(hoopU, 0.0)))

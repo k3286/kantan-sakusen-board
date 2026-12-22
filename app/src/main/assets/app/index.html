@@ -48,46 +48,40 @@
 </section>
 
 <section id="tab-settings" class="tab">
-  <h2>設定</h2>
-  <label class="info-row toggle-row" for="toggleShowName">
-    <span class="toggle-text">選手名を表示する<span class="toggle-note">ボードと動画の名前だけ隠れます</span></span>
-    <span class="switch"><input type="checkbox" id="toggleShowName" checked><span class="switch-track" aria-hidden="true"></span></span>
-  </label>
-  <button type="button" class="info-row" id="btnGuide">初回案内をもう一度見る<span class="info-chev">›</span></button>
-  <button type="button" class="info-row" id="btnHelp">使い方<span class="info-chev">›</span></button>
+  <h2>アプリ情報</h2>
+  <div class="info-list">
+    <div class="info-row"><span>バージョン</span><span class="info-val" id="settingsVersion"></span></div>
+    <button type="button" class="info-row info-link" id="btnGuide">初回案内をもう一度見る<span class="info-chev">›</span></button>
+    <button type="button" class="info-row info-link" id="btnHelp">使い方<span class="info-chev">›</span></button>
+    <button type="button" class="info-row info-link" id="linkFeedback">フィードバックを送る<span class="info-chev">›</span></button>
+  </div>
   <div id="helpBox" hidden>
     <p>①「記録」を押して、選手やボールを指で動かします。ボールの近くにいる選手を動かすと、ボールも一緒についてきます。ボールを直接動かせば、ボールだけを動かせます。</p>
     <p>②もう一度押して記録を止め、「再生」で動きを確認します。</p>
     <p>③「動画で送る」を押すとMP4動画になり、LINEなどへ送れます。</p>
     <p>④名前を付けて「作戦を保存」すると、作戦一覧からいつでも開けます。</p>
-    <p>選手はタンクトップ型ユニフォームの形（脇に白いライン）で表示され、背番号は中央に大きく、名前は下に出ます。選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。名前を出したくないときは、設定の「選手名を表示する」を消してください。ボードと動画で名前だけ隠れ、背番号はそのまま出ます（名前のデータは消えません）。</p>
-    <p>「メンバーを手入力」を押すと、味方（青）5人・相手（赤）5人の名前と背番号を一覧でまとめて入力・編集できます。空欄のままでも大丈夫です。入力したら「保存する」を押してください。</p>
+    <p>選手はタンクトップ型ユニフォームの形（脇に白いライン）で表示され、背番号は中央に大きく、名前は下に出ます。選手をタップすると、名前と背番号を入れてコート上に表示できます。名前・背番号は保存した作戦や動画にも入ります。名前を出したくないときは、「メンバーを手入力」の「選手名を表示する」を消してください。ボードと動画で名前だけ隠れ、背番号はそのまま出ます（名前のデータは消えません）。</p>
+    <p>「メンバーを手入力」を押すと、味方（青）5人・相手（赤）5人の名前と背番号を一覧でまとめて入力・編集できます。空欄のままでも大丈夫です。各選手の「表示／非表示」で、5対5より少ない人数にもできます。非表示の選手はコート下の余白へ出ます（余白の選手をコートへドラッグしても戻せます。コートの選手を余白へドラッグしても出せます）。入力したら「保存する」を押してください。</p>
+    <p>ボールを持っている選手を2回タップしてそのままドラッグすると、選手は動かさずボールだけを動かせます。</p>
     <p>「メンバー表を取り込む」では、紙のメンバー表を撮影するか写真を選ぶと、名前と背番号を読み取って取り込めます。読み取る範囲を選んでから読み取り、確認画面で直してから登録します。読み取れた分だけ取り込むので、足りないところは手で直してください。認識は端末の中で行い、写真や名前を外へ送ることはありません。</p>
-    <p>ハーフコートは縦向き（上がゴール）で、コートの線はアイコンと同じ実寸比の描き方です。</p>
+    <p>ハーフコートは縦向き（上がゴール）、フルコートは左右にゴールです。コートの線は公式コートの実寸比（3ポイントはリング中心から6.75m、コーナーはサイドラインから0.9m）で描いています。コートの下には、選手を一時的に出しておける余白があります。</p>
     <p>「作戦一覧」と「設定」の画面の下には、広告（バナー）が表示されます。ボード画面には表示されません。</p>
     <p>新しいバージョンがあるときは、起動時に画面の上にお知らせが出ます。確認のためバージョン情報だけを取得し、個人情報は送りません。</p>
-    <p>初回は、画面を実際に触りながら順に案内します（途中でスキップできます）。設定の「初回案内をもう一度見る」で、いつでも見直せます。</p>
+    <p>初回は、使い方を自動で動くアニメーションで見せます（途中でスキップできます）。設定の「初回案内をもう一度見る」で、いつでも見直せます。</p>
     <p>分からない場合は、設定の「フィードバックを送る」からどうぞ。</p>
   </div>
-  <button type="button" class="info-row" id="linkFeedback">フィードバックを送る<span class="info-chev">›</span></button>
   <p class="note">リンクはブラウザで開きます。感想・不具合・ご要望は「フィードバックを送る」からどうぞ。</p>
-  <p class="note" id="versionLine"></p>
 </section>
 
 <div id="guide" hidden>
-  <div class="guide-shade" id="guideShadeT"></div>
-  <div class="guide-shade" id="guideShadeB"></div>
-  <div class="guide-shade" id="guideShadeL"></div>
-  <div class="guide-shade" id="guideShadeR"></div>
-  <div id="guideRing" hidden></div>
   <div class="guide-card" id="guideCard" role="dialog" aria-live="polite">
-    <div class="guide-step" id="guideStepLabel"></div>
+    <div class="guide-step" id="guideStepLabel">初回案内</div>
     <h2 id="guideTitle"></h2>
     <p id="guideText"></p>
-    <div class="guide-dots" id="guideDots" aria-hidden="true"></div>
+    <div class="guide-progress" aria-hidden="true"><div id="guideProgressBar"></div></div>
     <div class="guide-btns">
-      <button id="btnGuideClose" type="button">スキップ</button>
-      <button id="btnGuideNext" type="button" class="primary">次へ</button>
+      <button id="btnGuideReplay" type="button">↻ もう一度見る</button>
+      <button id="btnGuideClose" type="button" class="primary">スキップ</button>
     </div>
   </div>
 </div>
@@ -109,15 +103,19 @@
 <div id="memberEditor" class="modal" hidden>
   <div class="modal-card wide">
     <h2>メンバーを手入力</h2>
-    <p class="modal-note">空欄でも大丈夫です。</p>
+    <label class="member-toggle" for="toggleShowName">
+      <span class="toggle-text">選手名を表示する<span class="toggle-note">ボードと動画の名前だけ隠れます</span></span>
+      <span class="switch"><input type="checkbox" id="toggleShowName" checked><span class="switch-track" aria-hidden="true"></span></span>
+    </label>
+    <p class="modal-note">空欄でも大丈夫です。「非表示」の選手はコート下の余白へ出ます。</p>
     <section class="member-section blue">
       <h3 class="member-head"><span class="team-dot blue"></span>味方（青）</h3>
-      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span></div>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span></div>
       <div id="memberBlue"></div>
     </section>
     <section class="member-section red">
       <h3 class="member-head"><span class="team-dot red"></span>相手（赤）</h3>
-      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span></div>
+      <div class="member-cols" aria-hidden="true"><span></span><span>背番号</span><span class="c-name">名前</span><span>表示</span></div>
       <div id="memberRed"></div>
     </section>
     <div class="modal-btns">

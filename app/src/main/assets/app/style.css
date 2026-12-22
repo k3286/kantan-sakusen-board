@@ -135,13 +135,22 @@ canvas {
 }
 .play-item button.del { background: #fee2e2; color: #b91c1c; }
 
-/* 設定 */
+/* 設定：アプリ情報の行リスト（スコアシートアプリと同じ表形式） */
+.info-list {
+  background: var(--surface); border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0,0,0,.12); overflow: hidden;
+  margin-bottom: var(--gap);
+}
 .info-row {
   display: flex; width: 100%; align-items: center; justify-content: space-between;
-  min-height: 56px; padding: 0 16px; margin-bottom: var(--gap);
-  font-size: 16px; font-weight: 700; border: none; border-radius: var(--radius);
-  background: var(--surface); color: var(--ink); cursor: pointer; text-align: left;
+  min-height: 56px; padding: 0 16px;
+  font-size: 16px; font-weight: 700; border: none;
+  border-bottom: 1px solid rgba(127,127,160,.18);
+  background: none; color: var(--ink); text-align: left;
 }
+.info-row:last-child { border-bottom: none; }
+button.info-link { cursor: pointer; font-family: inherit; }
+.info-val { color: var(--muted); font-weight: 400; }
 .info-chev { color: var(--muted); font-size: 20px; line-height: 1; }
 .toggle-row { cursor: pointer; gap: 12px; }
 .toggle-text { display: flex; flex-direction: column; gap: 2px; }
@@ -167,31 +176,23 @@ canvas {
 }
 #helpBox p { margin: 10px 0; }
 
-/* 初回案内（実際に操作しながら進むガイド）:
-   対象の周りだけ明るく残し、他を暗くしてカードで手順を示す */
-#guide { position:fixed; inset:0; z-index:30; pointer-events:none; }
+/* 初回案内（見せる動画風の自動再生アニメーション）:
+   ボードの選手が自動で動き、上に説明カードと進行バーを出す。
+   操作は不要で、スキップ／もう一度見るだけ置く */
+#guide { position:fixed; inset:0; z-index:30; background:rgba(10,11,40,.28); }
 #guide[hidden] { display:none; }
-.guide-shade { position:fixed; background:rgba(10,11,40,.62); pointer-events:auto; }
-#guideRing {
-  position:fixed; border:3px solid var(--orange); border-radius:var(--radius);
-  box-shadow:0 0 0 3px rgba(255,255,255,.85), 0 0 18px rgba(249,115,22,.8);
-  pointer-events:none;
-}
 .guide-card {
-  position:fixed; left:50%; transform:translateX(-50%);
+  position:fixed; left:50%; top:12px; transform:translateX(-50%);
   width:min(420px, calc(100vw - 24px));
   background:var(--surface); color:var(--ink); border-radius:18px;
   padding:16px 18px 14px; line-height:1.65;
-  box-shadow:0 12px 36px rgba(0,0,0,.45); pointer-events:auto;
+  box-shadow:0 12px 36px rgba(0,0,0,.45);
 }
-.guide-card.at-top { top:12px; }
-.guide-card.at-bottom { bottom:12px; }
 .guide-step { font-size:12px; font-weight:700; color:var(--orange-dark); letter-spacing:.06em; }
 .guide-card h2 { margin:2px 0 4px; font-size:18px; }
-.guide-card p { margin:0; font-size:15px; }
-.guide-dots { display:flex; gap:6px; margin:12px 0 2px; }
-.guide-dots span { width:8px; height:8px; border-radius:50%; background:var(--line); }
-.guide-dots span.on { background:var(--orange); }
+.guide-card p { margin:0; font-size:15px; min-height:3.3em; }
+.guide-progress { height:6px; border-radius:3px; background:var(--line); margin:12px 0 2px; overflow:hidden; }
+#guideProgressBar { height:100%; width:0; background:var(--orange); border-radius:3px; }
 .guide-btns { display:grid; grid-template-columns:1fr 1.4fr; gap:var(--gap); margin-top:12px; }
 .guide-btns button {
   min-height:50px; padding:8px 6px; font-size:15px; font-weight:700;
@@ -285,7 +286,7 @@ canvas {
 .team-dot.blue { background: var(--blue); }
 .team-dot.red { background: var(--red); }
 .member-cols, .member-row {
-  display: grid; grid-template-columns: 30px 76px 1fr; gap: 8px; align-items: center;
+  display: grid; grid-template-columns: 28px 64px 1fr 62px; gap: 8px; align-items: center;
 }
 .member-cols {
   font-size: 12px; font-weight: 700; color: var(--muted);
@@ -327,3 +328,36 @@ canvas {
 #memberEditor .member-row input { height: clamp(30px, 5dvh, 40px); }
 #memberEditor .modal-btns { margin-top: 10px; }
 #memberEditor .modal-btns button { min-height: clamp(40px, 6dvh, 50px); }
+
+/* メンバー手入力: 名前表示トグルと各選手の表示/非表示 */
+.member-toggle {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  background:var(--surface-2); border-radius:var(--radius);
+  padding:8px 12px; margin-bottom:8px; cursor:pointer;
+  font-size:15px; font-weight:700;
+}
+.member-row .m-vis {
+  height:42px; border:none; border-radius:var(--radius-s);
+  background:#dbeafe; color:var(--blue); font-size:13px; font-weight:700;
+  cursor:pointer; white-space:nowrap; padding:0 2px;
+}
+.member-section.red .m-vis { background:#fee2e2; color:var(--red); }
+.member-row.is-hidden input { opacity:.45; }
+.member-row.is-hidden .m-vis { background:#e5e7eb; color:#6b7280; }
+#memberEditor .member-row .m-vis { height:clamp(30px,5dvh,40px); }
+
+#memberEditor .member-toggle { padding:6px 12px; margin-bottom:6px; }
+#memberEditor .modal-note { margin-bottom:6px; }
+#memberEditor .member-row input, #memberEditor .member-row .m-vis { height:clamp(28px,4.6dvh,38px); }
+
+@media (max-height: 700px) {
+  #memberEditor .modal-card { padding:8px 12px; }
+  #memberEditor h2 { font-size:16px; }
+  #memberEditor .member-toggle { padding:4px 10px; }
+  #memberEditor .toggle-note { display:none; }
+  #memberEditor .modal-note { font-size:12px; margin-bottom:4px; }
+  #memberEditor .member-section { padding:5px 8px 3px; margin-bottom:6px; }
+  #memberEditor .member-row input, #memberEditor .member-row .m-vis { height:28px; }
+  #memberEditor .modal-btns { margin-top:6px; }
+  #memberEditor .modal-btns button { min-height:38px; }
+}
