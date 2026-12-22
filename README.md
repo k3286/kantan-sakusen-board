@@ -16,7 +16,7 @@
 | ハーフコート | フルコート | メンバー入力 |
 |---|---|---|
 | <img src="docs/images/screenshot-half.png" width="240" alt="ハーフコート画面"> | <img src="docs/images/screenshot-full.png" width="240" alt="フルコート画面"> | <img src="docs/images/screenshot-member.png" width="240" alt="メンバー入力画面"> |
-| 縦向き・上がゴール。選手とボールをドラッグして動かします | 左右にゴール。見やすいよう上下を少し広げて表示します | 名前・背番号・表示／非表示をまとめて設定。人数に上限はありません |
+| 縦向き・上がゴール。選手とボールをドラッグして動かします | 左右にゴール。上下を少し広げ、選手も少し大きく表示します | 名前・背番号・表示／非表示をまとめて設定。人数に上限はありません |
 
 | 初回案内 | 設定（テーマ・背景） |
 |---|---|
@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.16（versionCode 17）
+- 現在のバージョン: 1.17（versionCode 18）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン（案16。人・破線・ボールなし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -46,7 +46,9 @@
   （FIBA 28m×15m）で、木目・白線・ゴールは小さい円と線の記号・
   破線のフリースローアークなど、アイコンと同じ描き方。フルコートは
   横長で小さく見えるため、表示（ボード・動画）だけ上下を1.25倍に広げます
-  （座標・保存形式・選手とボールの形は変えません）。初期背番号は
+  （座標・保存形式は変えません）。フルコートのときだけ選手を
+  ハーフコートより15%大きく表示します（動画でも同じ。ハーフコートは従来どおり）。
+  初期背番号は
   味方・相手とも4からです
 - 味方（青）・相手（赤）・ボールをドラッグ移動。メンバー人数に上限はなく、
   初期状態では各チーム5人を表示します（6人目以降はコート下の余白）。
@@ -103,8 +105,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v17.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v17.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v18.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v18.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -126,6 +128,7 @@ node tactics-board/test_tactics_bench_visibility.mjs  # ベンチ・表示/非�
 node tactics-board/test_tactics_version_table.mjs  # バージョン表示（表形式）テスト
 node tactics-board/test_tactics_full_court_bigger.mjs  # フルコート拡大・初期背番号4からテスト
 node tactics-board/test_tactics_unlimited_members.mjs  # メンバー人数上限なし・初期表示5人テスト
+node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ選手15%拡大テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。
@@ -141,5 +144,6 @@ node tactics-board/test_tactics_unlimited_members.mjs  # メンバー人数上�
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
   現在は v1.16（versionCode 17）本番公開後の
   `{"versionCode":17,"versionName":"1.16"}` です。
+  v1.17（versionCode 18）は本番公開後に `{"versionCode":18,"versionName":"1.17"}` へ上げます。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
