@@ -18,10 +18,10 @@
 | <img src="docs/images/screenshot-half.png" width="240" alt="ハーフコート画面"> | <img src="docs/images/screenshot-full.png" width="240" alt="フルコート画面"> | <img src="docs/images/screenshot-member.png" width="240" alt="メンバー入力画面"> |
 | 縦向き・上がゴール。選手とボールをドラッグして動かします | 左右にゴール。上下を少し広げ、選手も少し大きく表示します | 名前・背番号・表示／非表示をまとめて設定。人数に上限はありません |
 
-| 初回案内 | 設定（テーマ・背景） |
+| メンバーを増やした画面 | 設定（テーマ・背景） |
 |---|---|
-| <img src="docs/images/screenshot-guide.png" width="240" alt="初回案内画面"> | <img src="docs/images/screenshot-settings.png" width="240" alt="設定画面"> |
-| 初めて開いたときだけ、自動で動く案内を表示します | テーマカラー（柄つき）や背景の色・写真を選べます |
+| <img src="docs/images/screenshot-member-many.png" width="240" alt="人数を増やしたメンバー入力の画面"> | <img src="docs/images/screenshot-settings.png" width="240" alt="設定画面"> |
+| 人数に上限はなく、表示する選手を選べます | テーマカラー（柄つき）や背景の色・写真を選べます |
 
 ## 基本の流れ
 
@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.17（versionCode 18）
+- 現在のバージョン: 1.18（versionCode 19）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン（案16。人・破線・ボールなし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -92,9 +92,8 @@
   画面・背景（色・写真＋黒かぶせ。写真は AndroidBg ブリッジで選び端末内保存）、
   アプリ情報（バージョン表・使い方（ヘルプ）外ページリンク・プライバシーポリシー・
   フィードバック・更新を確認する）の順です。使い方は GitHub Pages の
-  `docs/help.html`（https://k3286.github.io/kantan-sakusen-board/help.html）です。
-  初回案内は設定には置かず、初回だけ自動表示します
-- 初回案内（選手とボールが自動で動く動画風アニメーションで、動かす→記録→再生→動画で送るまでを見せます。操作不要、スキップ・もう一度見る可（設定には置きません））、使い方、フィードバック（設定の「フィードバックを送る」から、他アプリと共通のフィードバックフォームを開きます）
+  `docs/help.html`（https://k3286.github.io/kantan-sakusen-board/help.html）です
+- 使い方、フィードバック（設定の「フィードバックを送る」から、他アプリと共通のフィードバックフォームを開きます）
 - 起動時の更新お知らせ（新しい版があるときだけ画面上部に表示）
 
 ## ビルド
@@ -105,8 +104,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v18.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v18.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v19.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v19.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -121,7 +120,7 @@ node tactics-board/test_tactics_member_input.mjs  # メンバー手入力テス�
 node tactics-board/test_tactics_ui.mjs  # UI統一（整列・余白・ボタン）テスト
 node tactics-board/test_tactics_uniform.mjs  # ユニフォーム型選手表示テスト
 node tactics-board/test_tactics_show_name.mjs  # 選手名表示切替テスト
-node tactics-board/test_tactics_guide.mjs  # 初回案内ガイドテスト
+node tactics-board/test_tactics_no_guide_v118.mjs  # 初回案内なし（v1.18）テスト
 node tactics-board/test_tactics_icon.mjs  # アイコン一式テスト
 node tactics-board/test_tactics_ball_follow.mjs  # ボール追従テスト
 node tactics-board/test_tactics_bench_visibility.mjs  # ベンチ・表示/非表示・2回タップテスト
@@ -144,6 +143,6 @@ node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ�
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
   現在は v1.16（versionCode 17）本番公開後の
   `{"versionCode":17,"versionName":"1.16"}` です。
-  v1.17（versionCode 18）は本番公開後に `{"versionCode":18,"versionName":"1.17"}` へ上げます。
+  v1.18（versionCode 19）は本番公開後に `{"versionCode":19,"versionName":"1.18"}` へ上げます。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。

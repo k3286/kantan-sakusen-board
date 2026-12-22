@@ -44,9 +44,11 @@ object VideoExporter {
     // 選手は丸ではなく、タンクトップ型ユニフォーム
     // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
     // （半幅・半高さ、コート座標単位。JS側 app.js と同じ寸法・形）
-    private const val PLAYER_SCALE = 0.8 // 大きすぎないサイズに
-    private const val PLAYER_HW = 3.35 * PLAYER_SCALE
-    private const val PLAYER_HH = 4.7 * PLAYER_SCALE
+    private const val PLAYER_SCALE = 0.8 // ハーフコートは今のまま（JS側と同じ）
+    private const val FULL_PLAYER_SCALE = 0.92 // フルコートだけ15%拡大（JS側と同じ）
+    private const val BENCH_SCALE_MAX = 0.72 // 余白の最大縮小率（JS側と同じ）
+    private fun playerScale(full: Boolean) = if (full) FULL_PLAYER_SCALE else PLAYER_SCALE
+    private fun playerHH(full: Boolean) = 4.7 * playerScale(full)
     private const val BENCH_H = 15.0 // コート下の余白（JS側と同じ）
     private const val FULL_VIEW_SCALE_Y = 1.25 // フル表示の縦伸ばし（JS側と同じ）
     private const val DEFAULT_NUMBER_START = 4 // 初期背番号は4から（JS側と同じ）
@@ -67,7 +69,7 @@ object VideoExporter {
                 val o = playersJson.getJSONObject(i)
                 players[o.optString("id")] = PlayerInfo(
                     o.optString("name"), o.optString("number"),
-                    o.optDouble("benchScale", 0.72).coerceIn(0.18, 0.72)
+                    o.optDouble("benchScale", BENCH_SCALE_MAX).coerceIn(0.18, BENCH_SCALE_MAX)
                 )
             }
         }
@@ -266,10 +268,11 @@ object VideoExporter {
             } else {
                 val onBench = py > courtH
                 drawPlayer(canvas, paint, id, x, y, width, players[id], ::sr,
-                    if (onBench) players[id]?.benchScale ?: 0.72 else 1.0)
+                    playerScale(full) *
+                        (if (onBench) players[id]?.benchScale ?: BENCH_SCALE_MAX else 1.0))
                 val name = players[id]?.name.orEmpty()
                 if (showName && name.isNotEmpty() && !onBench) {
-                    drawName(canvas, paint, name, x, y + sr(PLAYER_HH), width, height, ::sr)
+                    drawName(canvas, paint, name, x, y + sr(playerHH(full)), width, height, ::sr)
                 }
                 paint.isFakeBoldText = false
             }
@@ -311,7 +314,7 @@ object VideoExporter {
         paint.style = Paint.Style.STROKE
         paint.color = Color.argb(242, 255, 255, 255)
         paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = max(1.6f, sr(0.44))
+        paint.strokeWidth = max(1.6f, sr(0.55 * uniformScale))
         for (sign in floatArrayOf(-1f, 1f)) {
             canvas.drawPath(Path().apply {
                 moveTo(x + sign * 2.02f * u, y - (4.85 * u).toFloat())
@@ -329,7 +332,7 @@ object VideoExporter {
         canvas: Canvas, paint: Paint, id: String, x: Float, y: Float,
         width: Int, info: PlayerInfo?, sr: (Double) -> Float, scale: Double = 1.0
     ) {
-        uniformScale = PLAYER_SCALE * scale
+        uniformScale = scale
         val u = sr(uniformScale)
         val path = uniformPath(x, y, sr)
         paint.style = Paint.Style.FILL

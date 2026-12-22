@@ -170,31 +170,6 @@ button.info-link { cursor: pointer; font-family: inherit; }
 .switch input:checked + .switch-track::after { transform: translateX(24px); }
 .switch input:focus-visible + .switch-track { outline: 3px solid rgba(249,115,22,.45); outline-offset: 2px; }
 
-/* 初回案内（見せる動画風の自動再生アニメーション）:
-   ボードの選手が自動で動き、上に説明カードと進行バーを出す。
-   操作は不要で、スキップ／もう一度見るだけ置く */
-#guide { position:fixed; inset:0; z-index:30; background:rgba(10,11,40,.28); }
-#guide[hidden] { display:none; }
-.guide-card {
-  position:fixed; left:50%; top:12px; transform:translateX(-50%);
-  width:min(420px, calc(100vw - 24px));
-  background:var(--surface); color:var(--ink); border-radius:18px;
-  padding:16px 18px 14px; line-height:1.65;
-  box-shadow:0 12px 36px rgba(0,0,0,.45);
-}
-.guide-step { font-size:12px; font-weight:700; color:var(--orange-dark); letter-spacing:.06em; }
-.guide-card h2 { margin:2px 0 4px; font-size:18px; }
-.guide-card p { margin:0; font-size:15px; min-height:3.3em; }
-.guide-progress { height:6px; border-radius:3px; background:var(--line); margin:12px 0 2px; overflow:hidden; }
-#guideProgressBar { height:100%; width:0; background:var(--orange); border-radius:3px; }
-.guide-btns { display:grid; grid-template-columns:1fr 1.4fr; gap:var(--gap); margin-top:12px; }
-.guide-btns button {
-  min-height:50px; padding:8px 6px; font-size:15px; font-weight:700;
-  border:none; border-radius:var(--radius); background:var(--surface-2);
-  color:var(--ink); cursor:pointer; white-space:nowrap;
-}
-.guide-btns button.primary { background:var(--orange); color:#fff; }
-
 @media (min-width: 820px) {
   body { max-width: 900px; margin: 0 auto; }
   .buttons button { font-size: 16px; }

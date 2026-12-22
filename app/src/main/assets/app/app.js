@@ -1,12 +1,11 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.16";
-  var APP_VERSION_CODE = 17;
+  var APP_VERSION = "1.18";
+  var APP_VERSION_CODE = 19;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
   var LS_PLAYS = "kantan-sakusen-plays-v1";
-  var LS_GUIDE = "kantan-sakusen-guide-seen-v1";
   var LS_ROSTER = "kantan-sakusen-roster-v1";
   var LS_ROSTER_COUNTS = "kantan-sakusen-roster-counts-v1";
   var LS_SHOW_NAME = "kantan-sakusen-show-name-v1";
@@ -40,8 +39,12 @@
   // 選手は丸ではなく、タンクトップ型ユニフォームで描く
   // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
   // （半幅・半高さ、コート座標単位。動画側 VideoExporter と同じ寸法・形）
-  var PLAYER_SCALE = 0.8; // 大きすぎないサイズに
-  var PLAYER_HW = 3.35 * PLAYER_SCALE, PLAYER_HH = 4.7 * PLAYER_SCALE;
+  var PLAYER_SCALE = 0.8; // ハーフコートは今のまま
+  var FULL_PLAYER_SCALE = 0.92; // フルコートだけ15%拡大（0.8×1.15）
+  var BENCH_SCALE_MAX = 0.72; // 余白ではコート内より少し小さく（人数が多いとさらに縮小）
+  function playerScale(){ return court === "full" ? FULL_PLAYER_SCALE : PLAYER_SCALE; }
+  function playerHW(){ return 3.35 * playerScale(); }
+  function playerHH(){ return 4.7 * playerScale(); }
   var DEFAULT_NUMBER_START = 4; // 初期背番号は味方・相手とも4から（動画側も同じ）
   var DEFAULT_VISIBLE_COUNT = 5; // メンバー人数に上限なし。初期表示は各チーム5人
 
@@ -116,7 +119,7 @@
   function rosterList(){
     return pieces.filter(function(p){ return !p.ball; }).map(function(p){
       return {id:p.id, name:p.name || "", number:p.number || "",
-              hidden:!!p.hidden, benchScale:p.benchScale || 0.72};
+              hidden:!!p.hidden, benchScale:p.benchScale || BENCH_SCALE_MAX};
     });
   }
   function normalizeRosterCounts(counts, list){
@@ -182,9 +185,9 @@
       var cols = Math.min(hidden.length, maxCols);
       var rows = Math.ceil(hidden.length / cols);
       var cellW = teamW / cols, cellH = BENCH_H / rows;
-      var scale = Math.min(0.72,
-        cellW / (PLAYER_HW * 2) * 0.96,
-        cellH / (PLAYER_HH * 2) * 0.96);
+      var scale = Math.min(BENCH_SCALE_MAX,
+        cellW / (playerHW() * 2) * 0.96,
+        cellH / (playerHH() * 2) * 0.96);
       scale = Math.max(0.18, scale);
       hidden.forEach(function(p, slot){
         var col = slot % cols, row = Math.floor(slot / cols);
@@ -283,7 +286,7 @@
         var pos = defaultCourtPos(team, i);
         list.push({id:team + i, label:String(i + DEFAULT_NUMBER_START),
           color:team === "b" ? "#2563eb" : "#dc2626",
-          x:pos.x, y:pos.y, name:"", number:"", hidden:false, benchScale:0.72});
+          x:pos.x, y:pos.y, name:"", number:"", hidden:false, benchScale:BENCH_SCALE_MAX});
       }
     });
     var first = defaultCourtPos("b", 0);
@@ -486,7 +489,7 @@
     uniformPath(x, y); ctx.clip();
     ctx.strokeStyle = "rgba(255,255,255,.95)";
     ctx.lineCap = "round";
-    ctx.lineWidth = Math.max(1.6, sr(0.44));
+    ctx.lineWidth = Math.max(1.6, sr(0.55 * uniformScale));
     [-1, 1].forEach(function(sign){
       ctx.beginPath();
       ctx.moveTo(x + sign*2.02*u, y - 4.85*u);
@@ -500,7 +503,7 @@
   function drawPlayer(p, cw){
     var x = sx(p.x), y = sy(p.y);
     var onBench = p.y > courtH();
-    uniformScale = PLAYER_SCALE * (onBench ? (p.benchScale || 0.72) : 1);
+    uniformScale = playerScale() * (onBench ? (p.benchScale || BENCH_SCALE_MAX) : 1);
     var u = sr(uniformScale);
     uniformPath(x, y);
     ctx.fillStyle = p.color; ctx.fill();
@@ -514,8 +517,8 @@
     ctx.font = "bold " + Math.round(sr(numSize * uniformScale)) + "px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(label, x, y + 1.15*u);
-    if(showName && p.name && !onBench) drawName(p, x, y + sr(PLAYER_HH));
-    uniformScale = PLAYER_SCALE;
+    if(showName && p.name && !onBench) drawName(p, x, y + sr(playerHH()));
+    uniformScale = playerScale();
   }
   function drawName(p, x, yTop){
     var name = p.name.length > 8 ? p.name.slice(0,8) : p.name;
@@ -624,10 +627,10 @@
     var pt = toCourt(e), best = null, bestD = 1e9;
     pieces.forEach(function(p){
       // ユニフォームの縦長に合わせた楕円で当たり判定（少し大きめに拾う）
-      var scale = p.ball ? 1 : (p.y > courtH() ? (p.benchScale || 0.72) : 1);
+      var scale = p.ball ? 1 : (p.y > courtH() ? (p.benchScale || BENCH_SCALE_MAX) : 1);
       var d = p.ball ? Math.hypot(p.x-pt.x, p.y-pt.y) / 6
-        : Math.hypot((p.x-pt.x)/((PLAYER_HW+1.4)*scale+0.5),
-                     (p.y-pt.y)/((PLAYER_HH+1.4)*scale+0.5));
+        : Math.hypot((p.x-pt.x)/((playerHW()+1.4)*scale+0.5),
+                     (p.y-pt.y)/((playerHH()+1.4)*scale+0.5));
       if(d < 1 && d < bestD){ best = p; bestD = d; }
     });
     if(best){
@@ -1573,136 +1576,6 @@
     b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
   });
 
-  /* ---- 初回案内（見せる動画風の自動再生アニメーション） ----
-     操作させる形ではなく、選手とボールが自動で動く様子を見せる。
-     説明は時間で自動で進み、スキップ／もう一度見るだけ置く。
-     終わったら元のボード（配置・記録・作戦名）に戻す。 */
-  var GUIDE_SCENES = [
-    {until:3000, title:"選手を動かして作戦づくり",
-     text:"青と赤の選手、ボールを指でドラッグして動かせます。こんな動きを、まず見てください。"},
-    {until:6000, title:"⏺ 記録",
-     text:"「記録」を押してから選手を動かすと、その動きが記録されます。"},
-    {until:9000, title:"▶ 再生して確認",
-     text:"「再生」を押すと、記録した動きをもう一度見られます。"},
-    {until:12000, title:"動画で送る・保存",
-     text:"「動画で送る」でMP4動画にしてLINEなどへ送れます。名前を付けて保存もできます。"},
-    {until:15000, title:"名前も入れられます",
-     text:"「メンバーを手入力」や「メンバー表を取り込む」で、選手名・背番号を入れられます。人数も増やせて、表示する選手を選べます。"}
-  ];
-  var GUIDE_TOTAL_MS = GUIDE_SCENES[GUIDE_SCENES.length - 1].until;
-  var guideStep = -1, guideSnapshot = null, guideRaf = null, guideStartAt = 0, guidePlaying = false;
-  function guideActive(){ return guidePlaying; }
-  function guidePiece(id){
-    for(var i=0;i<pieces.length;i++) if(pieces[i].id === id) return pieces[i];
-    return null;
-  }
-  function ease(k){ return k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2) / 2; }
-  function movePiece(id, from, to, k){
-    var p = guidePiece(id); if(!p) return;
-    p.x = from[0] + (to[0] - from[0]) * k;
-    p.y = from[1] + (to[1] - from[1]) * k;
-  }
-  /* 1回の作戦の動き（記録・再生で同じ動きを見せる） */
-  function guideMotion(k){
-    var e = ease(Math.min(1, Math.max(0, k)));
-    movePiece("b0", [37.5,50], [30,28], e);
-    movePiece("b3", [15,15], [24,12], e);
-    movePiece("b4", [60,15], [52,20], e);
-    movePiece("r0", [37.5,41], [33,34], e);
-    // ボールはb0と一緒に運び、最後にb3へパス
-    var ball = guidePiece("ball");
-    if(ball){
-      if(e < .7){ var b0 = guidePiece("b0"); ball.x = b0.x + 3; ball.y = b0.y + 2; }
-      else {
-        var t = ease((e - .7) / .3), b3 = guidePiece("b3");
-        ball.x = 33 + (b3.x - 33) * t; ball.y = 30 + (b3.y - 30) * t;
-      }
-    }
-  }
-  function guideFrame(now){
-    if(!guideActive()) return;
-    var t = now - guideStartAt;
-    if(t >= GUIDE_TOTAL_MS){ guideFinish(); return; }
-    var scene = 0;
-    while(scene < GUIDE_SCENES.length - 1 && t >= GUIDE_SCENES[scene].until) scene++;
-    if(scene !== guideStep){
-      guideStep = scene;
-      $("guideTitle").textContent = GUIDE_SCENES[scene].title;
-      $("guideText").textContent = GUIDE_SCENES[scene].text;
-      $("guideStepLabel").textContent =
-        "初回案内 " + (scene + 1) + " / " + GUIDE_SCENES.length;
-    }
-    $("guideProgressBar").style.width = (t / GUIDE_TOTAL_MS * 100) + "%";
-    // 場面ごとの動き：動かす→記録しながら→再生→静止→静止
-    if(scene === 0) guideMotion(t / 3000);
-    else if(scene === 1) guideMotion((t - 3000) / 3000);
-    else if(scene === 2) guideMotion((t - 6000) / 3000);
-    else guideMotion(1);
-    draw();
-    guideRaf = requestAnimationFrame(guideFrame);
-  }
-  function guidePlay(){
-    guideStep = -1; guidePlaying = true; guideStartAt = performance.now();
-    $("btnGuideClose").textContent = "スキップ";
-    if(guideRaf) cancelAnimationFrame(guideRaf);
-    guideRaf = requestAnimationFrame(guideFrame);
-  }
-  function guideFinish(){
-    if(guideRaf) cancelAnimationFrame(guideRaf);
-    guideRaf = null; guidePlaying = false; guideStep = GUIDE_SCENES.length;
-    $("guideTitle").textContent = "案内はおわりです";
-    $("guideText").textContent = "自由に作戦を作ってみてください。";
-    $("guideStepLabel").textContent = "初回案内";
-    $("guideProgressBar").style.width = "100%";
-    $("btnGuideClose").textContent = "わかった";
-    guideMotion(1); draw();
-  }
-  function startGuide(){
-    if(mode === "playing" || mode === "exporting") return;
-    switchTab("board");
-    if(!guideSnapshot){
-      guideSnapshot = {court:court, pieces:JSON.parse(JSON.stringify(pieces)),
-        frames:JSON.parse(JSON.stringify(frames)), playName:playName.value};
-    }
-    if(mode === "recording"){ clearInterval(recTimer); recTimer = null; }
-    mode = "idle"; court = "half";
-    $("btnHalf").className = "active"; $("btnFull").className = "";
-    pieces = initialPieces(); drag = null;
-    pieces.forEach(function(p){
-      if(!p.ball) p.hidden = playerIndex(p.id) >= DEFAULT_VISIBLE_COUNT;
-    });
-    placeHiddenOnBench();
-    resize(); refreshButtons();
-    $("guide").hidden = false;
-    guidePlay();
-  }
-  function endGuide(){
-    if(guideRaf) cancelAnimationFrame(guideRaf);
-    guideRaf = null; guidePlaying = false; guideStep = -1;
-    $("guide").hidden = true;
-    try { localStorage.setItem(LS_GUIDE, "1"); } catch(e){}
-    if(guideSnapshot){
-      court = guideSnapshot.court;
-      $("btnHalf").className = court === "half" ? "active" : "";
-      $("btnFull").className = court === "full" ? "active" : "";
-      pieces = guideSnapshot.pieces; frames = guideSnapshot.frames;
-      playName.value = guideSnapshot.playName;
-      guideSnapshot = null;
-    }
-    if(mode === "recording"){ clearInterval(recTimer); recTimer = null; }
-    if(mode !== "exporting") mode = "idle";
-    resize(); refreshButtons();
-    setStatus("自由に作戦を作ってみてください。");
-  }
-  $("btnGuideClose").addEventListener("click", endGuide);
-  $("btnGuideReplay").addEventListener("click", function(){
-    pieces = initialPieces();
-    pieces.forEach(function(p){
-      if(!p.ball) p.hidden = playerIndex(p.id) >= DEFAULT_VISIBLE_COUNT;
-    });
-    placeHiddenOnBench();
-    guidePlay();
-  });
   // ---- 設定：テーマカラー（柄つき）と背景カスタマイズ ----
   /* スコアシートアプリと同じ柄・同じ考え方。変えるのは一番後ろの背景だけ。
      テーマ（柄）と背景（色・写真）はどちらか一方を最後に選んだ方が効く。
@@ -1854,7 +1727,6 @@
     $(pair[0]).addEventListener("click", function(){ openExternal(pair[1]); });
   });
   $("settingsVersion").textContent = APP_VERSION;
-  if(!localStorage.getItem(LS_GUIDE)) startGuide();
 
   // ---- 更新のお知らせ ----
   /* 公開中のバージョン情報ファイル（GitHub Pages の docs/version.json）を取得し、
@@ -1949,11 +1821,11 @@
       pieces:pieces.length, tab:curTab, courtW:courtW(), courtH:courtH(),
       canvasW:canvas.clientWidth, canvasH:canvas.clientHeight,
       players:rosterList(), rosterCounts:rosterCountsCopy(),
-      showName:showName, guideStep:guideStep,
+      showName:showName,
       viewH:viewH(), benchH:BENCH_H, viewScaleY:viewScaleY(), displayH:displayH(),
-      playerShape:{halfW:PLAYER_HW, halfH:PLAYER_HH}, ocrRect:Object.assign({}, ocrRect), ocrView:Object.assign({}, ocrView), theme:themeName, bg:{kind:bgSetting.kind, color:bgSetting.color, overlay:bgSetting.overlay},
+      playerShape:{halfW:playerHW(), halfH:playerHH()}, ocrRect:Object.assign({}, ocrRect), ocrView:Object.assign({}, ocrView), theme:themeName, bg:{kind:bgSetting.kind, color:bgSetting.color, overlay:bgSetting.overlay},
       pos:pieces.map(function(p){ return {id:p.id,x:p.x,y:p.y,label:p.label,
-        hidden:!!p.hidden, benchScale:p.benchScale || 0.72}; }),
+        hidden:!!p.hidden, benchScale:p.benchScale || BENCH_SCALE_MAX}; }),
       banner: AD_TABS.indexOf(curTab) >= 0}; }
   };
 })();
