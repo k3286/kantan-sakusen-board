@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """かんたん作戦ボードのアイコン一式を原画から生成する。
 
-原画: icon-proposals/icon-clear-16-margin.png（案16。案13ボールなしに
-余白を取り、コート全体が見える版。人なし・破線なし・ボールなし）
+原画: icon-proposals-2026-12-23/icon-A-ball-medium.png（案A。案16の
+木目フルコート＋中央再生ボタンに、スコアシートアプリと同じ質感の
+ボールを右下へ入れた版。人なし・破線なし。2026-12-23 本人承認）
 生成先: 全mipmap（通常/round）・adaptive foreground・store 512・
 docs/images/icon.png。adaptive背景色は原画の隅の紺に合わせる。
 """
@@ -11,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 PROJ = Path(__file__).resolve().parent.parent
-SRC = PROJ / "icon-proposals" / "icon-clear-16-margin.png"
+SRC = PROJ / "icon-proposals-2026-12-23" / "icon-A-ball-medium.png"
 RES = PROJ / "app" / "src" / "main" / "res"
 MIPMAPS = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 FOREGROUND_SIZE = 432
