@@ -160,26 +160,54 @@ class MainActivity : Activity() {
         private val activity: MainActivity,
         private val webView: WebView
     ) {
+        @Volatile private var cancelled = false
+        @Volatile private var exporting = false
+
+        @JavascriptInterface
+        fun cancelExport() {
+            cancelled = true
+        }
+
         @JavascriptInterface
         fun exportVideo(json: String, name: String) {
+            if (exporting) return
+            exporting = true
+            cancelled = false
             Thread {
                 var error: String? = null
                 var outFile: File? = null
                 try {
                     val dir = File(activity.cacheDir, "share")
                     if (!dir.exists()) dir.mkdirs()
-                    val safeName = name.replace(Regex("[/\\\\:*?\"<>|]"), "_")
-                        .ifBlank { "作戦" }
+                    // 前回の動画を残さない（同名上書きで共有先が古い内容を読む事故防止）
+                    dir.listFiles()?.forEach { if (it.name.endsWith(".mp4")) it.delete() }
+                    val safeName = name.replace(Regex("[/\\\\:*?\"<>|#%]"), "_")
+                        .trim().take(40).ifBlank { "作戦" }
                     outFile = File(dir, "$safeName.mp4")
-                    VideoExporter.export(json, outFile)
+                    VideoExporter.export(
+                        json, outFile,
+                        onProgress = { percent -> notifyProgress(percent) },
+                        isCancelled = { cancelled }
+                    )
+                    if (!outFile.exists() || outFile.length() == 0L) {
+                        error = "動画ファイルが空でした"
+                    }
+                } catch (e: InterruptedException) {
+                    error = e.message ?: "作成をやめました"
+                    outFile?.delete()
                 } catch (e: Exception) {
                     error = e.message ?: "不明なエラー"
                 }
                 val file = outFile
                 activity.runOnUiThread {
-                    if (error == null && file != null && file.length() > 0) {
-                        notifyResult(true, "")
-                        shareVideo(file)
+                    exporting = false
+                    if (error == null && file != null) {
+                        val shareError = shareVideo(file)
+                        if (shareError == null) {
+                            notifyResult(true, "")
+                        } else {
+                            notifyResult(false, shareError)
+                        }
                     } else {
                         notifyResult(false, error ?: "動画ファイルが空でした")
                     }
@@ -187,21 +215,39 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        private fun shareVideo(file: File) {
-            try {
+        /** 共有シートを開く。失敗したら理由を返す（無言で終わらせない）。 */
+        private fun shareVideo(file: File): String? {
+            if (!file.exists() || file.length() == 0L) {
+                return "動画ファイルがありませんでした"
+            }
+            return try {
                 val uri = Uri.parse(
-                    "content://${activity.packageName}.fileprovider/share/${file.name}"
+                    "content://${activity.packageName}.fileprovider/share/" +
+                        Uri.encode(file.name)
                 )
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "video/mp4"
                     putExtra(Intent.EXTRA_STREAM, uri)
+                    // 一部の共有先（LINE等）は ClipData 経由でしか
+                    // 読み取り権限を受け取れず、無言で何も起きない。
+                    // スコアシートアプリで得た教訓を横展開する。
+                    clipData = android.content.ClipData.newUri(
+                        activity.contentResolver, file.name, uri
+                    )
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 activity.startActivity(Intent.createChooser(intent, "動画で送る"))
+                null
             } catch (e: Exception) {
-                Toast.makeText(
-                    activity, "共有できるアプリが見つかりませんでした", Toast.LENGTH_SHORT
-                ).show()
+                "共有できるアプリが見つかりませんでした"
+            }
+        }
+
+        private fun notifyProgress(percent: Int) {
+            activity.runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.onVideoProgress && window.onVideoProgress($percent)", null
+                )
             }
         }
 

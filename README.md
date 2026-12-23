@@ -32,12 +32,15 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.19（versionCode 20、審査中。本番公開中は 1.18 / versionCode 19）
+- 現在のバージョン: 1.20（versionCode 21、内部テスト用。本番公開中は 1.18 / versionCode 19、1.19 / versionCode 20 は審査中）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン＋右下に質感のあるボール（案A。人・破線なし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
 - 動画書き出し: Android側で再描画し MediaCodec + MediaMuxer でMP4化
-  （WebViewのCanvas録画はWebMしか作れないため）
+  （WebViewのCanvas録画はWebMしか作れないため）。
+  20fps・1.2Mbps・ハーフ640px/フル854px幅で、60秒でも約9MB。
+  作成中は進捗％表示＋タップで中止。共有は ClipData 経由で
+  読み取り権限を渡す（LINE等で無言失敗しないため）
 - 広告: Google AdMob のバナー広告を「作戦一覧」と「設定」の画面の下部に表示（ボード画面には表示しません）。デバッグビルドではテスト広告ユニットを使用
 
 ## できること

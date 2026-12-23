@@ -3,6 +3,8 @@ package jp.k3286.kantansakusenboard
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
+import android.database.MatrixCursor
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
@@ -38,7 +40,18 @@ class ShareFileProvider : ContentProvider() {
     override fun query(
         uri: Uri, projection: Array<out String>?, selection: String?,
         selectionArgs: Array<out String>?, sortOrder: String?
-    ): Cursor? = null
+    ): Cursor {
+        // 共有先（LINE等）がファイル名・サイズを問い合わせることがある。
+        // null を返すと無言で失敗する共有先があるため、実値を返す。
+        val name = uri.pathSegments.getOrNull(1) ?: ""
+        val ctx = context
+        val file = if (ctx != null) File(File(ctx.cacheDir, "share"), name) else null
+        val cursor = MatrixCursor(
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        )
+        cursor.addRow(arrayOf(name, file?.length() ?: 0L))
+        return cursor
+    }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 

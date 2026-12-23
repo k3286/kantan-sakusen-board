@@ -1,5 +1,6 @@
 package jp.k3286.kantansakusenboard
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -38,8 +39,10 @@ import kotlin.math.sqrt
  */
 object VideoExporter {
 
-    private const val FPS = 30
-    private const val BIT_RATE = 4_000_000
+    // LINE等へ送りやすい軽さ優先: 20fps・1.2Mbps（60秒でも約9MB、10秒で約1.5MB）。
+    // 以前は30fps・4Mbpsで60秒約30MBあり、生成も送信も重かった。
+    private const val FPS = 20
+    private const val BIT_RATE = 1_200_000
     private const val MAX_DURATION_MS = 60_000L
     // 選手は丸ではなく、タンクトップ型ユニフォーム
     // （深いU字の首元、脇の白ライン、脇から裾までまっすぐ）
@@ -56,7 +59,11 @@ object VideoExporter {
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
     private data class PlayerInfo(val name: String, val number: String, val benchScale: Double)
 
-    fun export(json: String, outFile: File) {
+    fun export(
+        json: String, outFile: File,
+        onProgress: (Int) -> Unit = {},
+        isCancelled: () -> Boolean = { false }
+    ) {
         val root = JSONObject(json)
         val full = root.optString("court") == "full"
         val courtW = if (full) 140.0 else 75.0
@@ -92,7 +99,7 @@ object VideoExporter {
         require(durationMs > 0) { "記録が短すぎます" }
 
         // 動画サイズ（偶数ピクセル必須）
-        val width = if (full) 1120 else 840
+        val width = if (full) 854 else 640
         val viewScaleY = if (full) FULL_VIEW_SCALE_Y else 1.0
         val height = (width * (courtH + BENCH_H) * viewScaleY / courtW).toInt() / 2 * 2
 
@@ -101,7 +108,7 @@ object VideoExporter {
         ).apply {
             setInteger(
                 MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
             )
             setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
@@ -109,7 +116,6 @@ object VideoExporter {
         }
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        val surface = codec.createInputSurface()
         codec.start()
         val muxer = MediaMuxer(
             outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
@@ -118,14 +124,11 @@ object VideoExporter {
         var muxerStarted = false
         val bufferInfo = MediaCodec.BufferInfo()
 
-        fun drain(endOfStream: Boolean) {
-            if (endOfStream) codec.signalEndOfInputStream()
+        fun drain(endOfStream: Boolean): Boolean {
             while (true) {
                 val index = codec.dequeueOutputBuffer(bufferInfo, 10_000)
                 when {
-                    index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                        if (!endOfStream) return
-                    }
+                    index == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(!muxerStarted) { "フォーマットが二重に変わりました" }
                         trackIndex = muxer.addTrack(codec.outputFormat)
@@ -146,37 +149,109 @@ object VideoExporter {
                         }
                         codec.releaseOutputBuffer(index, false)
                         if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
-                            return
+                            return true
                         }
                     }
                 }
             }
         }
 
+        // 静止したコート背景は1回だけ描き、各フレームは背景コピー＋選手だけ描く
+        // （以前は木目・ラインまで毎フレーム全面再描画していた）。
+        val background = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        drawBackground(Canvas(background), width, height, courtW, courtH, full)
+        val frameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val frameCanvas = Canvas(frameBitmap)
+        val pixels = IntArray(width * height)
         try {
             val frameCount = max(2, (durationMs * FPS / 1000).toInt())
+            var lastPercent = -1
             for (i in 0 until frameCount) {
+                if (isCancelled()) throw InterruptedException("作成をやめました")
                 val tMs = i * 1000L / FPS
                 val pos = posAt(frames, tMs)
-                val canvas = surface.lockCanvas(null)
-                try {
-                    drawFrame(canvas, width, height, courtW, courtH, full, pos, players, showName)
-                } finally {
-                    surface.unlockCanvasAndPost(canvas)
+                frameCanvas.drawBitmap(background, 0f, 0f, null)
+                drawPieces(frameCanvas, width, height, courtW, courtH, full, pos, players, showName)
+                frameBitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+                // 入力バッファ待ちの間も出力を回収する（詰まり防止）
+                var inIndex = codec.dequeueInputBuffer(10_000)
+                while (inIndex < 0) {
+                    drain(false)
+                    if (isCancelled()) throw InterruptedException("作成をやめました")
+                    inIndex = codec.dequeueInputBuffer(10_000)
                 }
+                val image = codec.getInputImage(inIndex)
+                    ?: throw IllegalStateException("入力画像がありません")
+                fillYuv420(image, pixels, width, height)
+                // 提示時刻を明示するので、実時間に合わせた sleep は不要
+                // （以前はSurface入力のため1フレームごとにsleepし、生成が長引いていた）。
+                codec.queueInputBuffer(inIndex, 0, width * height * 3 / 2, i * 1_000_000L / FPS, 0)
                 drain(false)
-                // フレームの提示時刻を実時間に合わせる（早すぎる投入を避ける）
-                Thread.sleep(1000L / FPS / 2)
+                val percent = (i + 1) * 100 / frameCount
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    onProgress(percent)
+                }
             }
-            drain(true)
+            var inIndex = codec.dequeueInputBuffer(10_000)
+            while (inIndex < 0) {
+                drain(false)
+                inIndex = codec.dequeueInputBuffer(10_000)
+            }
+            codec.queueInputBuffer(
+                inIndex, 0, 0, frameCount * 1_000_000L / FPS,
+                MediaCodec.BUFFER_FLAG_END_OF_STREAM
+            )
+            while (!drain(true)) {
+                // EOS まで回収
+            }
         } finally {
+            background.recycle()
+            frameBitmap.recycle()
             try { codec.stop() } catch (_: Exception) {}
             codec.release()
-            surface.release()
             if (muxerStarted) {
                 try { muxer.stop() } catch (_: Exception) {}
             }
             muxer.release()
+        }
+    }
+
+    /** ARGB画素列を MediaCodec の YUV420 入力画像へ書き込む（BT.601・限定レンジ）。 */
+    private fun fillYuv420(
+        image: android.media.Image, pixels: IntArray, width: Int, height: Int
+    ) {
+        val planes = image.planes
+        val yPlane = planes[0]
+        val uPlane = planes[1]
+        val vPlane = planes[2]
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+        val yRow = yPlane.rowStride
+        val uRow = uPlane.rowStride
+        val vRow = vPlane.rowStride
+        val uPix = uPlane.pixelStride
+        val vPix = vPlane.pixelStride
+        for (y in 0 until height) {
+            val rowOff = y * width
+            val yOff = y * yRow
+            val uvRow = (y / 2)
+            for (x in 0 until width) {
+                val c = pixels[rowOff + x]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                yBuf.put(yOff + x,
+                    (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte())
+                if ((x and 1) == 0 && (y and 1) == 0) {
+                    val uvX = x / 2
+                    uBuf.put(uvRow * uRow + uvX * uPix,
+                        (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
+                    vBuf.put(uvRow * vRow + uvX * vPix,
+                        (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
+                }
+            }
         }
     }
 
@@ -185,7 +260,13 @@ object VideoExporter {
     ): Map<String, Pair<Double, Double>> {
         if (t <= frames.first().t) return frames.first().pos
         if (t >= frames.last().t) return frames.last().pos
-        for (i in 1 until frames.size) {
+        var lo = 1
+        var hi = frames.size - 1
+        while (lo < hi) {
+            val mid = (lo + hi) / 2
+            if (frames[mid].t >= t) hi = mid else lo = mid + 1
+        }
+        for (i in lo..lo) {
             if (frames[i].t >= t) {
                 val a = frames[i - 1]
                 val b = frames[i]
@@ -202,12 +283,9 @@ object VideoExporter {
         return frames.last().pos
     }
 
-    private fun drawFrame(
+    private fun drawBackground(
         canvas: Canvas, width: Int, height: Int,
-        courtW: Double, courtH: Double, full: Boolean,
-        pos: Map<String, Pair<Double, Double>>,
-        players: Map<String, PlayerInfo>,
-        showName: Boolean
+        courtW: Double, courtH: Double, full: Boolean
     ) {
         fun sx(x: Double) = (x / courtW * width).toFloat()
         fun sy(y: Double) = (y / (courtH + BENCH_H) * height).toFloat()
@@ -248,6 +326,19 @@ object VideoExporter {
             drawBasket(canvas, paint, ::sx, ::sy, ::sr, ::srY, "top")
         }
 
+    }
+
+    private fun drawPieces(
+        canvas: Canvas, width: Int, height: Int,
+        courtW: Double, courtH: Double, full: Boolean,
+        pos: Map<String, Pair<Double, Double>>,
+        players: Map<String, PlayerInfo>,
+        showName: Boolean
+    ) {
+        fun sx(x: Double) = (x / courtW * width).toFloat()
+        fun sy(y: Double) = (y / (courtH + BENCH_H) * height).toFloat()
+        fun sr(r: Double) = (r / courtW * width).toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         // 選手とボール（ボールは最後に描いて上に見せる）
         val ids = pos.keys.sortedWith(compareBy({ it == "ball" }, { it }))
         for (id in ids) {

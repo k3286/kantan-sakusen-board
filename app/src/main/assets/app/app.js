@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.19";
-  var APP_VERSION_CODE = 20;
+  var APP_VERSION = "1.20";
+  var APP_VERSION_CODE = 21;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
@@ -296,6 +296,7 @@
   }
   var pieces = initialPieces();
   var mode = "idle"; // idle | recording | playing | exporting
+  var exportPercent = 0;
   var frames = [], recStart = 0, recTimer = null;
 
   function resize(){
@@ -591,8 +592,10 @@
     btnRec.className = (mode === "recording") ? "recording" : "";
     var hasRec = frames.length >= 2;
     btnPlay.disabled = busy || mode === "recording" || !hasRec;
-    btnVideo.disabled = busy || mode === "recording" || !hasRec;
-    btnVideo.textContent = (mode === "exporting") ? "⏳ 動画を作成中…" : "動画で送る";
+    // 作成中はボタンが中止ボタンになる（二度押し防止と中止を兼ねる）
+    btnVideo.disabled = (mode === "playing" || mode === "recording" || !hasRec);
+    btnVideo.textContent = (mode === "exporting")
+      ? ("⏳ 作成中 " + exportPercent + "%（タップで中止）") : "動画で送る";
     btnSave.disabled = busy || mode === "recording" || !hasRec;
     btnReset.disabled = busy;
     $("btnHalf").disabled = busy || mode === "recording";
@@ -930,13 +933,20 @@
 
   // ---- 動画で送る（Android側でMP4化して共有） ----
   btnVideo.addEventListener("click", function(){
+    if(mode === "exporting"){
+      if(window.AndroidVideo && window.AndroidVideo.cancelExport){
+        window.AndroidVideo.cancelExport();
+        setStatus("動画の作成を中止しています…");
+      }
+      return;
+    }
     if(mode !== "idle" || frames.length < 2) return;
     if(!window.AndroidVideo || !window.AndroidVideo.exportVideo){
       setStatus("動画の書き出しはアプリ版でできます。");
       return;
     }
-    mode = "exporting";
-    setStatus("⏳ 動画を作成中… そのままお待ちください");
+    mode = "exporting"; exportPercent = 0;
+    setStatus("⏳ 動画を作成中… 0%");
     refreshButtons();
     var name = (playName.value || "作戦").trim() || "作戦";
     var payload = JSON.stringify({court:court, coordVersion:COORD_VERSION,
@@ -947,10 +957,17 @@
       mode = "idle"; setStatus("動画の作成に失敗しました。"); refreshButtons();
     }
   });
+  window.onVideoProgress = function(percent){
+    if(mode !== "exporting") return;
+    exportPercent = percent;
+    setStatus("⏳ 動画を作成中… " + percent + "%");
+    refreshButtons();
+  };
   window.onVideoResult = function(ok, message){
     mode = "idle";
     setStatus(ok ? "動画ができました。送るアプリを選んでください。"
-                 : ("動画の作成に失敗しました。" + (message ? "（" + message + "）" : "")));
+                 : (message === "作成をやめました" ? "動画の作成をやめました。"
+                    : "動画の作成に失敗しました。" + (message ? "（" + message + "）" : "")));
     refreshButtons();
   };
 
