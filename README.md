@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.20（versionCode 21、内部テスト用。本番公開中は 1.18 / versionCode 19、1.19 / versionCode 20 は審査中）
+- 現在のバージョン: 1.20（versionCode 21、本番審査中。本番公開中は 1.19 / versionCode 20）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン＋右下に質感のあるボール（案A。人・破線なし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -147,11 +147,11 @@ node tactics-board/test_tactics_frame_bg_v119.mjs  # 外枠テーマ＋枠の中
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  現在は v1.18（versionCode 19、初回案内削除）本番公開
-  （2026-12-23 08:34 JST）後の
-  `{"versionCode":19,"versionName":"1.18"}` です。
-  v1.19（versionCode 20、外枠テーマ＋枠の中背景＋新アイコン案A）は
-  2026-12-23 08:41 JSTに審査提出済みで、本番公開後に
-  `{"versionCode":20,"versionName":"1.19"}` へ上げて読み戻し確認します。
+  現在は v1.19（versionCode 20、外枠テーマ＋枠の中背景＋新アイコン案A）
+  本番公開（2026-12-23 09:12 JST）後の
+  `{"versionCode":20,"versionName":"1.19"}` です。
+  v1.20（versionCode 21、動画軽量化＋LINE共有修正）は
+  2026-12-23 12:04 JSTに本番審査提出済みで、本番公開後に
+  `{"versionCode":21,"versionName":"1.20"}` へ上げて読み戻し確認します。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
