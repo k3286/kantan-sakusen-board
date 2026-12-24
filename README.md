@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.20（versionCode 21、2026-12-23に本番公開済み）
+- 現在のバージョン: 1.21（versionCode 22、リファクタリング＝メモリ・効率化改善。本番は1.20）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン＋右下に質感のあるボール（案A。人・破線なし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -109,8 +109,8 @@ Gradleは使わず手動ビルド（`~/TOOLS.md` 参照）。
 ./build.sh
 ```
 
-`kantan-sakusen-board-v20.apk`（デバッグ署名）と、Play提出用の
-`kantan-sakusen-board-v20.aab`（upload鍵署名）ができます。
+`kantan-sakusen-board-v22.apk`（デバッグ署名）と、Play提出用の
+`kantan-sakusen-board-v22.aab`（upload鍵署名）ができます。
 配布はPlayトラック（内部テスト等）経由が原則で、ファイルサーバーへは上げません。
 
 ## テスト
@@ -134,6 +134,8 @@ node tactics-board/test_tactics_full_court_bigger.mjs  # フルコート拡大�
 node tactics-board/test_tactics_unlimited_members.mjs  # メンバー人数上限なし・初期表示5人テスト
 node tactics-board/test_tactics_player_bigger15.mjs  # フルコート時だけ選手15%拡大テスト
 node tactics-board/test_tactics_frame_bg_v119.mjs  # 外枠テーマ＋枠の中背景（同時適用・移行・コート実寸）テスト
+node tactics-board/test_tactics_video_light.mjs  # 動画軽量化・進捗・中止テスト
+node tactics-board/test_tactics_refactor121.mjs  # リファクタリング5事項（v1.21）テスト
 ```
 
 スマホ幅360pxとタブレット幅820pxの両方で確認します。

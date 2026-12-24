@@ -1,7 +1,7 @@
 (function(){
   "use strict";
-  var APP_VERSION = "1.20";
-  var APP_VERSION_CODE = 21;
+  var APP_VERSION = "1.21";
+  var APP_VERSION_CODE = 22;
   // フィードバックフォーム（他アプリと共通。フォーム側で対象アプリを選ぶ）
   var FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdjpb5M2tBvlSvaW4_9JNNCQXbIRAhSEvvzs9u5tfqqeKmGqQ/viewform";
   var PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=jp.k3286.kantansakusenboard";
@@ -14,6 +14,7 @@
 
   var $ = function(id){ return document.getElementById(id); };
   var canvas = $("court"), ctx = canvas.getContext("2d");
+  var mainCtx = ctx; // 静的コート描画中だけ ctx を背景キャンバスへ差し替える
   var statusEl = $("status");
   var btnRec = $("btnRec"), btnPlay = $("btnPlay"), btnVideo = $("btnVideo"),
       btnReset = $("btnReset"), btnSave = $("btnSave"), playName = $("playName");
@@ -197,7 +198,6 @@
       });
     });
   }
-  function placeHiddenOnBench(list){ layoutBench(list || pieces); }
   function syncPiecesFromRoster(list){
     list.forEach(function(p){
       if(p.ball) return;
@@ -303,11 +303,16 @@
     var availW = canvas.parentElement.clientWidth;
     var maxH = Math.max(260, window.innerHeight * 0.68);
     var w = Math.min(availW, maxH * courtW() / displayH());
-    var dpr = window.devicePixelRatio || 1;
+    // DPRは2まで（高DPR端末でキャンバスが無駄に大きくなり、
+    // メモリと描画負荷だけ増えるため。見た目はほぼ変わらない）
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var pw = Math.round(w * dpr);
+    var ph = Math.round(w * displayH() / courtW() * dpr);
     canvas.style.width = w + "px";
     canvas.style.height = (w * displayH() / courtW()) + "px";
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(w * displayH() / courtW() * dpr);
+    // 同じ大きさならバッキングストアを作り直さない（再確保と全面再描画を避ける）
+    if(canvas.width !== pw) canvas.width = pw;
+    if(canvas.height !== ph) canvas.height = ph;
     draw();
   }
   window.addEventListener("resize", resize);
@@ -411,8 +416,13 @@
     }
   }
 
-  function draw(){
-    var cw = canvas.width, ch = canvas.height, W = courtW(), H = courtH();
+  /* 静的なコート（木目・ライン・余白）は一度だけ別キャンバスに描き、
+     毎フレームは貼り付け＋選手・ボールだけ描く。以前はドラッグ・再生の
+     たびに木目110本とライン一式を全面再描画していた（計測: 1描画で
+     stroke約168回・塗り面積が画面の約1.8倍）。見た目は同一。 */
+  var courtCache = null, courtCacheKey = "";
+  function drawCourtStatic(cw, ch){
+    var W = courtW(), H = courtH();
     drawWood(cw, Math.round(ch * H / viewH()));
     drawBench(cw, ch);
     ctx.strokeStyle = "#fff";
@@ -436,6 +446,19 @@
       line(pts);
       drawBasket("top");
     }
+  }
+  function draw(){
+    var cw = canvas.width, ch = canvas.height;
+    var key = court + ":" + cw + "x" + ch;
+    if(key !== courtCacheKey){
+      if(!courtCache) courtCache = document.createElement("canvas");
+      courtCache.width = cw; courtCache.height = ch;
+      ctx = courtCache.getContext("2d");
+      drawCourtStatic(cw, ch);
+      ctx = mainCtx;
+      courtCacheKey = key;
+    }
+    ctx.drawImage(courtCache, 0, 0);
     pieces.forEach(function(p){
       if(p.ball) drawBall(p, cw);
       else drawPlayer(p, cw);
@@ -521,11 +544,18 @@
     if(showName && p.name && !onBench) drawName(p, x, y + sr(playerHH()));
     uniformScale = playerScale();
   }
+  var nameWidthCache = {}; // 名前＋文字サイズ → 幅（毎フレーム測り直さない）
   function drawName(p, x, yTop){
     var name = p.name.length > 8 ? p.name.slice(0,8) : p.name;
     var fs = Math.max(9, sr(2.3));
     ctx.font = "bold " + Math.round(fs) + "px sans-serif";
-    var tw = ctx.measureText(name).width;
+    var cacheKey = Math.round(fs) + ":" + name;
+    var tw = nameWidthCache[cacheKey];
+    if(tw === undefined){
+      tw = ctx.measureText(name).width;
+      if(Object.keys(nameWidthCache).length > 64) nameWidthCache = {};
+      nameWidthCache[cacheKey] = tw;
+    }
     var pad = fs * 0.35, bw = tw + pad*2, bh = fs * 1.35;
     var bx = Math.min(Math.max(x - bw/2, 2), canvas.width - bw - 2);
     var by = Math.min(yTop + fs*0.18, canvas.height - bh - 2);
@@ -547,23 +577,27 @@
   function applyPos(pos){
     pieces.forEach(function(p){ var v = pos[p.id]; if(v){ p.x = v[0]; p.y = v[1]; } });
   }
-  function posAt(t){
-    if(!frames.length) return null;
-    if(t <= frames[0].t) return frames[0].pos;
+  /* 再生位置を選手へ直接書き込む（二分探索＋オブジェクト生成なし。
+     以前は毎フレーム先頭から線形探索し、位置オブジェクトを作っていた）。 */
+  function applyPosAt(t){
+    if(!frames.length) return;
+    if(t <= frames[0].t){ applyPos(frames[0].pos); return; }
     var last = frames[frames.length-1];
-    if(t >= last.t) return last.pos;
-    for(var i=1;i<frames.length;i++){
-      if(frames[i].t >= t){
-        var a = frames[i-1], b = frames[i];
-        var k = (t - a.t) / Math.max(1, b.t - a.t), pos = {}, id;
-        for(id in a.pos){
-          pos[id] = [a.pos[id][0] + (b.pos[id][0]-a.pos[id][0])*k,
-                     a.pos[id][1] + (b.pos[id][1]-a.pos[id][1])*k];
-        }
-        return pos;
-      }
+    if(t >= last.t){ applyPos(last.pos); return; }
+    var lo = 1, hi = frames.length - 1;
+    while(lo < hi){
+      var mid = (lo + hi) >> 1;
+      if(frames[mid].t >= t) hi = mid; else lo = mid + 1;
     }
-    return last.pos;
+    var a = frames[lo-1], b = frames[lo];
+    var k = (t - a.t) / Math.max(1, b.t - a.t);
+    pieces.forEach(function(p){
+      var av = a.pos[p.id], bv = b.pos[p.id];
+      if(av && bv){
+        p.x = av[0] + (bv[0]-av[0])*k;
+        p.y = av[1] + (bv[1]-av[1])*k;
+      } else if(av){ p.x = av[0]; p.y = av[1]; }
+    });
   }
   /* 旧版（coordVersionなし）の座標を新座標へ変換する。
      旧ハーフ 100×70 横向き（右がゴール）→ 新 75×70 縦向き（上がゴール）へ回転、
@@ -696,11 +730,11 @@
         d.piece.hidden = toBench;
         setMember(d.piece.id, d.piece.name, d.piece.number, toBench);
         storeRoster();
-        placeHiddenOnBench();
+        layoutBench(pieces);
         setStatus(toBench ? "コート外へ出しました（非表示）。"
                           : "コートへ戻しました（表示）。");
         draw();
-      } else { placeHiddenOnBench(); draw(); }
+      } else { layoutBench(pieces); draw(); }
     }
     // 動かさず短く触れたらタップ: 選手の名前・背番号を編集する。
     // ボール保持選手は2回タップ判定のため少し待ってから開く。
@@ -911,7 +945,15 @@
     setStatus('<span class="dot"></span>記録中… 選手を動かしてください');
     recTimer = setInterval(function(){
       var t = performance.now() - recStart;
-      frames.push({t: Math.round(t), pos: snapshot()});
+      // 動いていない間は同じ位置のフレームを積まない（再生・保存・動画の
+      // データが軽くなる。止まっている時間は前後の補間でそのまま再現される）
+      var lastPos = frames[frames.length-1].pos, moved = false;
+      for(var i=0;i<pieces.length;i++){
+        var v = lastPos[pieces[i].id];
+        if(!v || Math.abs(v[0]-pieces[i].x) > 0.05 ||
+           Math.abs(v[1]-pieces[i].y) > 0.05){ moved = true; break; }
+      }
+      if(moved) frames.push({t: Math.round(t), pos: snapshot()});
       if(t >= MAX_RECORD_MS) stopRecording();
     }, 50);
     refreshButtons();
@@ -924,7 +966,7 @@
     var duration = frames[frames.length-1].t, start = performance.now();
     (function step(){
       var t = performance.now() - start;
-      applyPos(posAt(Math.min(t, duration))); draw();
+      applyPosAt(Math.min(t, duration)); draw();
       if(t < duration){ requestAnimationFrame(step); }
       else { mode = "idle"; setStatus("再生が終わりました。"); refreshButtons();
         }

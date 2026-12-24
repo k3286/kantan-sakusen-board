@@ -323,10 +323,14 @@ class MainActivity : Activity() {
                 try {
                     val bitmap = decodeImageDownscaled(context, uri, 1280)
                     if (bitmap != null) {
-                        val baos = java.io.ByteArrayOutputStream()
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, baos)
-                        dataUrl = "data:image/jpeg;base64," +
-                            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                        try {
+                            val baos = java.io.ByteArrayOutputStream()
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                            dataUrl = "data:image/jpeg;base64," +
+                                Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                        } finally {
+                            bitmap.recycle() // 使い終わったらすぐ解放する
+                        }
                     }
                 } catch (e: Exception) {
                     dataUrl = null

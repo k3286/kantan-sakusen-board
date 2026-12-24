@@ -56,6 +56,19 @@ object VideoExporter {
     private const val FULL_VIEW_SCALE_Y = 1.25 // フル表示の縦伸ばし（JS側と同じ）
     private const val DEFAULT_NUMBER_START = 4 // 初期背番号は4から（JS側と同じ）
 
+    // 色は定数化（毎フレーム Color.parseColor で文字列解析しない）
+    private val COLOR_BALL = Color.rgb(249, 115, 22)
+    private val COLOR_BALL_LINE = Color.rgb(124, 45, 18)
+    private val COLOR_BLUE = Color.rgb(37, 99, 235)
+    private val COLOR_RED = Color.rgb(220, 38, 38)
+    private val COLOR_BENCH = Color.rgb(26, 28, 83)
+    private val COLOR_WOOD = Color.rgb(208, 163, 108)
+    // 毎フレーム使う描画オブジェクトは再利用する（割り当て削減）
+    private val piecePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val piecePath = Path()
+    private val trimPath = Path()
+    private val nameRect = RectF()
+
     private data class Frame(val t: Long, val pos: Map<String, Pair<Double, Double>>)
     private data class PlayerInfo(val name: String, val number: String, val benchScale: Double)
 
@@ -162,17 +175,20 @@ object VideoExporter {
         drawBackground(Canvas(background), width, height, courtW, courtH, full)
         val frameBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val frameCanvas = Canvas(frameBitmap)
-        val pixels = IntArray(width * height)
+        // 描画順（ボール最後）は1回だけ決め、位置は再利用配列へ補間する
+        val sortedIds = frames.first().pos.keys
+            .sortedWith(compareBy({ it == "ball" }, { it }))
+        val posArray = DoubleArray(sortedIds.size * 2)
         try {
             val frameCount = max(2, (durationMs * FPS / 1000).toInt())
             var lastPercent = -1
             for (i in 0 until frameCount) {
                 if (isCancelled()) throw InterruptedException("作成をやめました")
                 val tMs = i * 1000L / FPS
-                val pos = posAt(frames, tMs)
+                posAt(frames, sortedIds, tMs, posArray)
                 frameCanvas.drawBitmap(background, 0f, 0f, null)
-                drawPieces(frameCanvas, width, height, courtW, courtH, full, pos, players, showName)
-                frameBitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+                drawPieces(frameCanvas, width, height, courtW, courtH, full,
+                    sortedIds, posArray, players, showName)
                 // 入力バッファ待ちの間も出力を回収する（詰まり防止）
                 var inIndex = codec.dequeueInputBuffer(10_000)
                 while (inIndex < 0) {
@@ -182,7 +198,7 @@ object VideoExporter {
                 }
                 val image = codec.getInputImage(inIndex)
                     ?: throw IllegalStateException("入力画像がありません")
-                fillYuv420(image, pixels, width, height)
+                fillYuv420(image, frameBitmap, width, height)
                 // 提示時刻を明示するので、実時間に合わせた sleep は不要
                 // （以前はSurface入力のため1フレームごとにsleepし、生成が長引いていた）。
                 codec.queueInputBuffer(inIndex, 0, width * height * 3 / 2, i * 1_000_000L / FPS, 0)
@@ -217,9 +233,18 @@ object VideoExporter {
         }
     }
 
-    /** ARGB画素列を MediaCodec の YUV420 入力画像へ書き込む（BT.601・限定レンジ）。 */
+    /**
+     * フレーム画像を MediaCodec の YUV420 入力画像へ書き込む（BT.601・限定レンジ）。
+     * 64行ずつのブロックで画素を読み、Y/UV を ByteArray に詰めて一括書き込みする
+     * （以前は全面の IntArray を保持し、画素ごとに ByteBuffer.put していた）。
+     */
+    private val yuvBlockRows = 64
+    private var yuvPixels: IntArray? = null
+    private var yuvY: ByteArray? = null
+    private var yuvU: ByteArray? = null
+    private var yuvV: ByteArray? = null
     private fun fillYuv420(
-        image: android.media.Image, pixels: IntArray, width: Int, height: Int
+        image: android.media.Image, bitmap: Bitmap, width: Int, height: Int
     ) {
         val planes = image.planes
         val yPlane = planes[0]
@@ -233,54 +258,112 @@ object VideoExporter {
         val vRow = vPlane.rowStride
         val uPix = uPlane.pixelStride
         val vPix = vPlane.pixelStride
-        for (y in 0 until height) {
-            val rowOff = y * width
-            val yOff = y * yRow
-            val uvRow = (y / 2)
-            for (x in 0 until width) {
-                val c = pixels[rowOff + x]
-                val r = (c shr 16) and 0xFF
-                val g = (c shr 8) and 0xFF
-                val b = c and 0xFF
-                yBuf.put(yOff + x,
-                    (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte())
-                if ((x and 1) == 0 && (y and 1) == 0) {
-                    val uvX = x / 2
-                    uBuf.put(uvRow * uRow + uvX * uPix,
-                        (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte())
-                    vBuf.put(uvRow * vRow + uvX * vPix,
-                        (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte())
+        val pixels = yuvPixels?.takeIf { it.size >= width * yuvBlockRows }
+            ?: IntArray(width * yuvBlockRows).also { yuvPixels = it }
+        val yBytes = yuvY?.takeIf { it.size >= width * yuvBlockRows }
+            ?: ByteArray(width * yuvBlockRows).also { yuvY = it }
+        val uvW = width / 2
+        val uBytes = yuvU?.takeIf { it.size >= uvW * yuvBlockRows / 2 }
+            ?: ByteArray(uvW * yuvBlockRows / 2).also { yuvU = it }
+        val vBytes = yuvV?.takeIf { it.size >= uvW * yuvBlockRows / 2 }
+            ?: ByteArray(uvW * yuvBlockRows / 2).also { yuvV = it }
+        var y0 = 0
+        while (y0 < height) {
+            val rows = min(yuvBlockRows, height - y0)
+            bitmap.getPixels(pixels, 0, width, 0, y0, width, rows)
+            for (y in 0 until rows) {
+                val rowOff = y * width
+                val evenRow = ((y0 + y) and 1) == 0
+                for (x in 0 until width) {
+                    val c = pixels[rowOff + x]
+                    val r = (c shr 16) and 0xFF
+                    val g = (c shr 8) and 0xFF
+                    val b = c and 0xFF
+                    yBytes[rowOff + x] =
+                        (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).toByte()
+                    if (evenRow && (x and 1) == 0) {
+                        val uvIdx = (y / 2) * uvW + x / 2
+                        uBytes[uvIdx] =
+                            (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).toByte()
+                        vBytes[uvIdx] =
+                            (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).toByte()
+                    }
                 }
             }
+            // Y平面へ一括書き込み（行ストライドが幅と違う場合は行ごと）
+            if (yRow == width) {
+                yBuf.position(y0 * yRow)
+                yBuf.put(yBytes, 0, width * rows)
+            } else {
+                for (y in 0 until rows) {
+                    yBuf.position((y0 + y) * yRow)
+                    yBuf.put(yBytes, y * width, width)
+                }
+            }
+            val uvRows = rows / 2
+            if (uPix == 1 && vPix == 1) {
+                if (uRow == uvW) {
+                    uBuf.position((y0 / 2) * uRow)
+                    uBuf.put(uBytes, 0, uvW * uvRows)
+                } else {
+                    for (y in 0 until uvRows) {
+                        uBuf.position((y0 / 2 + y) * uRow)
+                        uBuf.put(uBytes, y * uvW, uvW)
+                    }
+                }
+                if (vRow == uvW) {
+                    vBuf.position((y0 / 2) * vRow)
+                    vBuf.put(vBytes, 0, uvW * uvRows)
+                } else {
+                    for (y in 0 until uvRows) {
+                        vBuf.position((y0 / 2 + y) * vRow)
+                        vBuf.put(vBytes, y * uvW, uvW)
+                    }
+                }
+            } else {
+                // UVが交互配置（pixelStride=2）の端末向けフォールバック
+                for (y in 0 until uvRows) {
+                    for (x in 0 until uvW) {
+                        val idx = y * uvW + x
+                        uBuf.put((y0 / 2 + y) * uRow + x * uPix, uBytes[idx])
+                        vBuf.put((y0 / 2 + y) * vRow + x * vPix, vBytes[idx])
+                    }
+                }
+            }
+            y0 += rows
         }
     }
 
+    /** 補間した位置を ids 順の再利用配列（x,y,x,y…）へ書き込む。 */
     private fun posAt(
-        frames: List<Frame>, t: Long
-    ): Map<String, Pair<Double, Double>> {
-        if (t <= frames.first().t) return frames.first().pos
-        if (t >= frames.last().t) return frames.last().pos
+        frames: List<Frame>, ids: List<String>, t: Long, out: DoubleArray
+    ) {
+        fun fill(pos: Map<String, Pair<Double, Double>>) {
+            ids.forEachIndexed { i, id ->
+                val v = pos[id]
+                out[i * 2] = v?.first ?: 0.0
+                out[i * 2 + 1] = v?.second ?: 0.0
+            }
+        }
+        if (t <= frames.first().t) { fill(frames.first().pos); return }
+        if (t >= frames.last().t) { fill(frames.last().pos); return }
         var lo = 1
         var hi = frames.size - 1
         while (lo < hi) {
             val mid = (lo + hi) / 2
             if (frames[mid].t >= t) hi = mid else lo = mid + 1
         }
-        for (i in lo..lo) {
-            if (frames[i].t >= t) {
-                val a = frames[i - 1]
-                val b = frames[i]
-                val k = (t - a.t).toDouble() / max(1L, b.t - a.t)
-                val pos = HashMap<String, Pair<Double, Double>>()
-                for ((id, av) in a.pos) {
-                    val bv = b.pos[id] ?: av
-                    pos[id] = (av.first + (bv.first - av.first) * k) to
-                        (av.second + (bv.second - av.second) * k)
-                }
-                return pos
-            }
+        val a = frames[lo - 1]
+        val b = frames[lo]
+        val k = (t - a.t).toDouble() / max(1L, b.t - a.t)
+        ids.forEachIndexed { i, id ->
+            val av = a.pos[id]
+            val bv = b.pos[id] ?: av
+            out[i * 2] = if (av != null && bv != null)
+                av.first + (bv.first - av.first) * k else av?.first ?: 0.0
+            out[i * 2 + 1] = if (av != null && bv != null)
+                av.second + (bv.second - av.second) * k else av?.second ?: 0.0
         }
-        return frames.last().pos
     }
 
     private fun drawBackground(
@@ -331,27 +414,27 @@ object VideoExporter {
     private fun drawPieces(
         canvas: Canvas, width: Int, height: Int,
         courtW: Double, courtH: Double, full: Boolean,
-        pos: Map<String, Pair<Double, Double>>,
+        ids: List<String>, pos: DoubleArray,
         players: Map<String, PlayerInfo>,
         showName: Boolean
     ) {
         fun sx(x: Double) = (x / courtW * width).toFloat()
         fun sy(y: Double) = (y / (courtH + BENCH_H) * height).toFloat()
         fun sr(r: Double) = (r / courtW * width).toFloat()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // 選手とボール（ボールは最後に描いて上に見せる）
-        val ids = pos.keys.sortedWith(compareBy({ it == "ball" }, { it }))
-        for (id in ids) {
-            val (px, py) = pos[id] ?: continue
+        val paint = piecePaint
+        // 選手とボール（ボールは最後に描いて上に見せる。順序は呼び出し側で確定済み）
+        for ((index, id) in ids.withIndex()) {
+            val px = pos[index * 2]
+            val py = pos[index * 2 + 1]
             val x = sx(px)
             val y = sy(py)
             if (id == "ball") {
                 val br = sr(2.4)
                 paint.style = Paint.Style.FILL
-                paint.color = Color.parseColor("#f97316")
+                paint.color = COLOR_BALL
                 canvas.drawCircle(x, y, br, paint)
                 paint.style = Paint.Style.STROKE
-                paint.color = Color.parseColor("#7c2d12")
+                paint.color = COLOR_BALL_LINE
                 paint.strokeWidth = max(1.5f, width / 350f)
                 canvas.drawCircle(x, y, br, paint)
                 canvas.drawLine(x - br, y, x + br, y, paint)
@@ -372,11 +455,14 @@ object VideoExporter {
 
     /** タンクトップ型ユニフォームの輪郭（肩は平ら、首元は深いU字、脇〜裾はまっすぐ） */
     private var uniformScale = PLAYER_SCALE
-    private fun uniformPath(x: Float, y: Float, sr: (Double) -> Float): Path {
+    private fun uniformPath(
+        x: Float, y: Float, sr: (Double) -> Float, path: Path = piecePath
+    ): Path {
         val u = sr(uniformScale)
         fun px(v: Double) = x + (v * u).toFloat()
         fun py(v: Double) = y + (v * u).toFloat()
-        return Path().apply {
+        path.rewind()
+        return path.apply {
             moveTo(px(-1.3), py(-4.7))
             lineTo(px(-2.62), py(-4.7))
             quadTo(px(-2.82), py(-4.7), px(-2.84), py(-4.42))
@@ -401,13 +487,14 @@ object VideoExporter {
     ) {
         val u = sr(uniformScale)
         canvas.save()
-        canvas.clipPath(uniformPath(x, y, sr))
+        canvas.clipPath(uniformPath(x, y, sr, trimPath))
         paint.style = Paint.Style.STROKE
         paint.color = Color.argb(242, 255, 255, 255)
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = max(1.6f, sr(0.55 * uniformScale))
         for (sign in floatArrayOf(-1f, 1f)) {
-            canvas.drawPath(Path().apply {
+            trimPath.rewind()
+            canvas.drawPath(trimPath.apply {
                 moveTo(x + sign * 2.02f * u, y - (4.85 * u).toFloat())
                 cubicTo(
                     x + sign * 2.12f * u, y - 3.05f * u,
@@ -427,7 +514,7 @@ object VideoExporter {
         val u = sr(uniformScale)
         val path = uniformPath(x, y, sr)
         paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor(if (id.startsWith("b")) "#2563eb" else "#dc2626")
+        paint.color = if (id.startsWith("b")) COLOR_BLUE else COLOR_RED
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.STROKE
         paint.color = Color.WHITE
@@ -456,7 +543,7 @@ object VideoExporter {
     ) {
         val top = sy(courtH)
         paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#1a1c53")
+        paint.color = COLOR_BENCH
         canvas.drawRect(0f, top, width.toFloat(), height.toFloat(), paint)
         paint.style = Paint.Style.STROKE
         paint.color = Color.argb(140, 255, 255, 255)
@@ -481,7 +568,8 @@ object VideoExporter {
         val by = min(yTop + fs * 0.18f, height - bh - 2)
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(209, 26, 28, 83)
-        canvas.drawRoundRect(RectF(bx, by, bx + bw, by + bh), bh / 2, bh / 2, paint)
+        nameRect.set(bx, by, bx + bw, by + bh)
+        canvas.drawRoundRect(nameRect, bh / 2, bh / 2, paint)
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
         val baseline = by + bh / 2 - (paint.descent() + paint.ascent()) / 2
@@ -491,7 +579,7 @@ object VideoExporter {
     /** アイコンの木目: 明るい板に板ごとの濃淡と木目線（板は長手方向） */
     private fun drawWood(canvas: Canvas, paint: Paint, width: Int, height: Int, full: Boolean) {
         paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#d0a36c")
+        paint.color = COLOR_WOOD
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
         val vertical = !full
         val band = (if (vertical) width else height) / 13f
