@@ -32,7 +32,7 @@
 5. **作戦を保存する** — 名前を付けて保存し、「作戦一覧」からいつでも開く
 
 - パッケージ名: `jp.k3286.kantansakusenboard`
-- 現在のバージョン: 1.21（versionCode 22、リファクタリング＝メモリ・効率化改善。本番は1.20）
+- 現在のバージョン: 1.21（versionCode 22、リファクタリング＝メモリ・効率化改善。2026-12-25 本番公開済み、100%、日本のみ）
 - アイコン: 余白を取りコート全体が見える木目フルコート＋中央の再生ボタン＋右下に質感のあるボール（案A。人・破線なし。
   `tools/make_icon.py` で原画から全サイズを生成）
 - 構成: 単一Activity + WebView（既存3アプリと同じ方式）。広告用に AdMob 依存AAR/JAR、メンバー表OCR用に ML Kit（日本語・モデル同梱版）依存AAR/JAR＋モデル＋ネイティブライブラリを手動組み込み（`tools/prepare_ads.py` でマニフェスト統合）
@@ -149,8 +149,7 @@ node tactics-board/test_tactics_refactor121.mjs  # リファクタリング5事�
 取得はこの確認だけに使い、個人情報は送りません。
 
 - `docs/version.json` は **Playで公開されてから** 上げます（先に上げない）。
-  現在は v1.20（versionCode 21、動画軽量化＋LINE共有修正）
-  本番公開（2026-12-23）後の
-  `{"versionCode":21,"versionName":"1.20"}` です。
+  現在は v1.21（versionCode 22）本番公開（2026-12-25）後の
+  `{"versionCode":22,"versionName":"1.21"}` です。
 - GitHub Pages はリポジトリの Settings → Pages で
   「Deploy from a branch / main / /docs」を選びます。
